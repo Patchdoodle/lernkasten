@@ -56,7 +56,10 @@ aside h3{font-size:13px;color:var(--mute);font-family:Figtree;font-weight:600;ma
 .bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-bottom:18px}
 .bar i{display:block;height:100%;background:var(--hl);transition:width .3s}
 .qtext{font-family:Archivo;font-size:clamp(22px,2.8vw,30px);line-height:1.2;margin-bottom:22px}
-.qtext span{background:linear-gradient(transparent 55%,var(--hl) 55%);color:inherit}
+.qtext span{background:linear-gradient(transparent 58%,light-dark(var(--hl),#7a6512) 58%);color:inherit}
+.qtype{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--line);color:var(--ink);margin-right:8px}
+.qtype.mc{background:light-dark(#dbe8ff,#1d2c4a)}.qtype.mm{background:light-dark(#e9dcff,#33244d)}
+.tg{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer;font-weight:500}.tg input{width:auto;margin:0}
 .opts{display:grid;gap:10px}
 .opt{display:flex;gap:14px;align-items:flex-start;text-align:left;width:100%;font-weight:500;border:1.5px solid var(--line);background:var(--bg);padding:14px 16px;border-radius:12px}
 .opt kbd{flex:none;width:28px;height:28px;border-radius:8px;border:1.5px solid var(--line);display:grid;place-items:center;font:600 14px Figtree}
@@ -513,43 +516,52 @@ function runGen(id,want,text){
 /* ---------- Üben ---------- */
 const GAPQ=['Welches Wort fehlt?','Ergänze die Lücke:','Was gehört in die Lücke?','Vervollständige den Satz:'];
 const TRUEQ=['Welche Aussage stimmt laut deinem Text?','Welcher Satz ist richtig?','Was steht so in deinen Unterlagen?'];
+const QT={single:['Multiple Choice · eine Antwort richtig','mc'],multi:['Multiple Choice · mehrere Antworten richtig','mm'],gap:['Lückentext (Satz vervollständigen)',''],true:['Welche Aussage stimmt?',''],def:['Begriff & Definition','']};
+let T={single:true,multi:true,gap:true,true:true,def:true};
+try{Object.assign(T,JSON.parse(localStorage.getItem(LK+'.types')||'{}'))}catch(e){}
+function cardKinds(c){if(c.type==='cloze')return['gap','true'];if(c.type==='def')return['def'];return[c.multi&&c.correct.length>=2?'multi':'single']}
 function buildQ(card,all){
   const set=S.sets[card.setId]||{pool:[]};
   if(card.type==='cloze'){
     const terms=card.terms.filter(t=>hasTerm(card.sent,t));if(!terms.length)return null;
     const t=pick(terms);
-    if(Math.random()<.3){
+    if(!T.gap&&!T.true)return null;
+    if(T.true&&(!T.gap||Math.random()<.3)){
       const fakes=[];
       for(const tt of shuffle(terms)){for(const d of distractors(tt,set,card.terms,2)){const f=replaceTerm(card.sent,tt,d);if(f!==card.sent)fakes.push(f)}}
       const w=uniq(fakes).slice(0,3);
-      if(w.length>=2)return{id:card.id,q:pick(TRUEQ),opts:shuffle([{t:card.sent,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:''};
+      if(w.length>=2)return{kind:'true',id:card.id,q:pick(TRUEQ),opts:shuffle([{t:card.sent,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:''};
     }
+    if(!T.gap)return null;
     const w=distractors(t,set,card.sent.match(WORD)||[]);
     if(w.length<2)return null;
     const gapped=esc(replaceTerm(card.sent,t,'\u0001')).replace('\u0001','<span class="gap" aria-label="Lücke"></span>');
     const shown=esc(replaceTerm(card.sent,t,'\u0001')).replace('\u0001','<b>'+esc(t)+'</b>');
-    return{id:card.id,q:pick(GAPQ),ctx:gapped,opts:shuffle([{t,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:shown};
+    return{kind:'gap',id:card.id,q:pick(GAPQ),ctx:gapped,opts:shuffle([{t,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:shown};
   }
   if(card.type==='def'){
+    if(!T.def)return null;
     const others=all.filter(o=>o.type==='def'&&o.id!==card.id);
     if(Math.random()<.5&&others.length>=2){
       const w=shuffle(others).slice(0,3).map(o=>o.def);
-      return{id:card.id,q:pick([`Was ist ${card.term}?`,`Was trifft auf „${card.term}“ zu?`,`Welche Beschreibung passt zu „${card.term}“?`]),opts:shuffle([{t:card.def,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
+      return{kind:'def',id:card.id,q:pick([`Was ist ${card.term}?`,`Was trifft auf „${card.term}“ zu?`,`Welche Beschreibung passt zu „${card.term}“?`]),opts:shuffle([{t:card.def,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
     }
     let w=uniq([...shuffle(others).map(o=>o.term),...distractors(card.term,set,[card.term],4)]).filter(x=>norm(x)!==norm(card.term)).slice(0,3);
     if(w.length<2)return null;
-    return{id:card.id,q:pick(['Welcher Begriff wird hier beschrieben?','Wie heißt das?','Wozu passt diese Beschreibung?']),ctx:esc(card.def),opts:shuffle([{t:card.term,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
+    return{kind:'def',id:card.id,q:pick(['Welcher Begriff wird hier beschrieben?','Wie heißt das?','Wozu passt diese Beschreibung?']),ctx:esc(card.def),opts:shuffle([{t:card.term,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
   }
   const src=card.source?`<q style="display:block;color:var(--mute);font-style:italic;margin-top:6px">${esc(card.source)}</q>`:'';
   if(card.multi&&card.correct.length>=2){
+    if(!T.multi)return null;
     const k=Math.min(card.correct.length,2+Math.floor(Math.random()*2)),total=Math.max(4,k+2);
     const cs=shuffle(card.correct).slice(0,k),ws=shuffle(card.wrong).slice(0,total-k);
-    return{id:card.id,q:pick(card.q),multi:true,sel:[],opts:shuffle([...cs.map(t=>({t,ok:true})),...ws.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')+src};
+    return{kind:'multi',id:card.id,q:pick(card.q),multi:true,sel:[],opts:shuffle([...cs.map(t=>({t,ok:true})),...ws.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')+src};
   }
+  if(!T.single)return null;
   const c=pick(card.correct);
   let w=shuffle(card.wrong.filter(x=>norm(x)!==norm(c))).slice(0,3);
   if(w.length<3){const extra=shuffle(all.filter(o=>o.id!==card.id&&o.correct).map(o=>o.correct[0]).filter(x=>!w.includes(x)&&!card.correct.some(y=>norm(y)===norm(x))));w=w.concat(extra.slice(0,3-w.length))}
-  return{id:card.id,q:pick(card.q),opts:shuffle([{t:c,ok:true},...w.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')+src};
+  return{kind:'single',id:card.id,q:pick(card.q),opts:shuffle([{t:c,ok:true},...w.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')+src};
 }
 function startQuiz(onlyIds){
   const all=setCards(cur);
@@ -560,7 +572,7 @@ function startQuiz(onlyIds){
   else list=all.map(c=>({c,s:(c.box||1)+(c.seen?0:-.5)+Math.random()*1.6})).sort((a,b)=>a.s-b.s).map(x=>x.c);
   const items=[];
   for(const c of list){if(!onlyIds&&cfg.n&&items.length>=cfg.n)break;const q=buildQ(c,all);if(q)items.push(q)}
-  if(!items.length){toast(cfg.mode==='miss'&&!onlyIds?'Keine offenen Fehler – stark!':'Noch keine passenden Fragen vorhanden.');return}
+  if(!items.length){toast(cfg.mode==='miss'&&!onlyIds?'Keine offenen Fehler – stark!':Object.values(T).some(Boolean)?'Keine Fragen für die gewählten Fragetypen vorhanden.':'Bitte mindestens einen Fragetyp auswählen.');return}
   quiz={items:shuffle(items),i:0,score:0};render();
 }
 function answer(k){
@@ -616,6 +628,7 @@ function practiceView(cs){
   if(!quiz)return`<div class="quiz"><h3 style="font-size:26px;margin-bottom:6px">Neue Runde</h3>
     <p class="hint">Jede Runde wählt andere Lücken, Fragetypen und falsche Antworten. Richtig beantwortete Fragen kommen seltener, Fehler öfter.</p>
     <label class="lbl">Fragen pro Runde</label><div class="row">${[5,10,20,0].map(n=>`<button class="${cfg.n===n?'pri':'ghost'}" data-n="${n}">${n||'Alle'}</button>`).join('')}</div>
+    <label class="lbl">Fragetypen</label><div class="row">${(()=>{const have=new Set(cs.flatMap(cardKinds));return Object.entries(QT).filter(([k])=>have.has(k)).map(([k,[l]])=>`<label class="tg"><input type="checkbox" data-qt="${k}" ${T[k]?'checked':''}> ${l} <span class="hint">(${cs.filter(c=>cardKinds(c).includes(k)).length})</span></label>`).join('')})()}</div>
     <label class="lbl">Auswahl</label><div class="row">${[['weak','Schwächen zuerst'],['rand','Zufall'],['miss','Nur Fehler']].map(([k,t])=>`<button class="${cfg.mode===k?'pri':'ghost'}" data-mode="${k}">${t}</button>`).join('')}</div>
     <div class="row" style="margin-top:22px"><button class="pri" data-act="start" style="min-width:180px">Los geht's</button></div></div>`;
   if(quiz.i>=quiz.items.length){
@@ -626,7 +639,7 @@ function practiceView(cs){
   }
   const it=quiz.items[quiz.i],done=it.chosen!==null;
   const ok=done&&it.ok;
-  return`<div class="quiz"><div class="qmeta"><span>Frage ${quiz.i+1} von ${quiz.items.length}</span><span>${quiz.score} richtig</span></div>
+  return`<div class="quiz"><div class="qmeta"><span>${QT[it.kind]?`<span class="qtype ${QT[it.kind][1]}">${QT[it.kind][0]}</span>`:''}Frage ${quiz.i+1} von ${quiz.items.length}</span><span>${quiz.score} richtig</span></div>
     <div class="bar"><i style="width:${quiz.i/quiz.items.length*100}%"></i></div>
     <div class="qtext"><span>${esc(it.q)}</span></div>${it.multi?'<p class="hint" style="margin:-10px 0 16px">Mehrere Antworten können richtig sein.</p>':''}
     ${it.ctx?`<div class="q-ctx">${it.ctx}</div>`:''}
@@ -703,6 +716,7 @@ document.addEventListener('click',e=>{
    savedraft:saveDraft})[a]?.();
 });
 $('#main').addEventListener('input',e=>{if(e.target.id==='flt')filterCards()});
+$('#main').addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.qt;if(!k)return;T[k]=e.target.checked;try{localStorage.setItem(LK+'.types',JSON.stringify(T))}catch(x){}});
 $('#newBtn').onclick=openImport;
 function focusLast(k){const els=document.querySelectorAll(`[data-dk="${k}"]`);els.length&&els[els.length-1].focus()}
 document.addEventListener('keydown',e=>{
