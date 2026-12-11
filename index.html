@@ -196,11 +196,14 @@ mark.ml{background:#cfe3ff}
 
 <dialog id="ai"><div class="dlg">
   <h2>KI für echte Lernfragen</h2>
-  <p>Ohne KI sucht das Programm nur nach wichtigen Sätzen und Begriffen. Mit KI wird dein Text <b>zusammengefasst</b>, und daraus entstehen Fragen, die Verständnis prüfen, auch mit mehreren richtigen Antworten. Dafür brauchst du einen kostenlosen Schlüssel von Google (Gemini):</p>
-  <ol><li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</li><li>Klick auf „API-Schlüssel erstellen“ und kopiere ihn.</li><li>Füge ihn hier ein und klick auf „Testen und speichern“.</li></ol>
-  <label class="lbl" for="aiKey">API-Schlüssel</label><input id="aiKey" type="password" autocomplete="off" placeholder="AIza…">
-  <label class="lbl" for="aiModel">Modell</label><input id="aiModel" value="gemini-flash-latest">
-  <p class="hint">Der Schlüssel bleibt nur in diesem Browser. Beim Erstellen wird dein Text an Google geschickt. Im kostenlosen Tarif darf Google Eingaben zur Verbesserung seiner Dienste nutzen, also keine vertraulichen Unterlagen verwenden.</p>
+  <p>Ohne KI sucht das Programm nur nach wichtigen Sätzen und Begriffen. Mit KI wird dein Text <b>zusammengefasst</b>, und daraus entstehen Fragen, die Verständnis prüfen, auch mit mehreren richtigen Antworten.</p>
+  <label class="lbl" for="aiProv">Anbieter</label>
+  <select id="aiProv"><option value="gemini">Google Gemini (kostenlos möglich)</option><option value="openai">ChatGPT (OpenAI)</option><option value="anthropic">Claude (Anthropic)</option></select>
+  <ol id="aiSteps"></ol>
+  <label class="lbl" for="aiKey">API-Schlüssel</label><input id="aiKey" type="password" autocomplete="off">
+  <label class="lbl" for="aiModel">Modell</label><input id="aiModel">
+  <p class="hint" id="aiNote"></p>
+  <p class="hint">Der Schlüssel bleibt nur in diesem Browser und steht nirgends in der Webseite oder im Repo. Beim Erstellen wird dein Text an den gewählten Anbieter geschickt.</p>
   <p class="hint" id="aiInfo"></p>
   <div class="foot"><button class="ghost" id="aiDel" style="margin-right:auto">Schlüssel entfernen</button><button class="ghost" id="aiClose">Schließen</button><button class="pri" id="aiOk">Testen und speichern</button></div>
 </div></dialog>
@@ -318,16 +321,58 @@ function keySentences(text,k=10){
 /* ---------- KI (optional, eigener Gemini-Schlüssel) ---------- */
 const AK='lernkasten.ai';
 function aiCfg(){try{const v=JSON.parse(localStorage.getItem(AK)||'null');return v&&v.key?v:null}catch(e){return null}}
+const PROV={
+  gemini:{name:'Google Gemini',model:'gemini-flash-latest',keyUrl:'https://aistudio.google.com/apikey',keyHint:'AIza…',
+    note:'Kostenloser Tarif verfügbar. Im kostenlosen Tarif darf Google Eingaben zur Verbesserung seiner Dienste nutzen, also keine vertraulichen Unterlagen verwenden.'},
+  openai:{name:'ChatGPT (OpenAI)',model:'gpt-6-luna',keyUrl:'https://platform.openai.com/api-keys',keyHint:'sk-…',
+    note:'Kostenpflichtig: Du brauchst Guthaben im OpenAI-Konto (ein ChatGPT-Abo zählt nicht). Abgerechnet wird pro Nutzung.'},
+  anthropic:{name:'Claude (Anthropic)',model:'claude-opus-5-5',keyUrl:'https://platform.claude.com/settings/keys',keyHint:'sk-ant-…',
+    note:'Kostenpflichtig: Du brauchst Guthaben in der Claude Console (ein Claude-Abo zählt nicht). Abgerechnet wird pro Nutzung. Günstiger: Modell claude-haiku-5-5.'}
+};
+function parseJSONText(t){
+  t=String(t||'').replace(/^\s*```(?:json)?/,'').replace(/```\s*$/,'').trim();
+  try{return JSON.parse(t)}catch(e){}
+  const a=t.indexOf('{'),b=t.indexOf('['),st=(a<0?b:b<0?a:Math.min(a,b));
+  const en=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));
+  if(st>=0&&en>st){try{return JSON.parse(t.slice(st,en+1))}catch(e){}}
+  const e2=new Error('Die KI-Antwort war unvollständig.');e2.status=500;throw e2;
+}
 async function aiJSON(prompt,cfgOverride){
   const c=cfgOverride||aiCfg();if(!c)throw new Error('Kein KI-Schlüssel');
+  const prov=c.provider||'gemini',model=c.model||PROV[prov].model;
+  let url,opt;
+  if(prov==='openai'){
+    url='https://api.openai.com/v1/responses';
+    opt={method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},body:JSON.stringify({model,input:prompt,text:{format:{type:'json_object'}}})};
+  }else if(prov==='anthropic'){
+    url='https://api.anthropic.com/v1/messages';
+    const fb=/opus|sonnet|fable/.test(model);
+    const headers={'Content-Type':'application/json','x-api-key':c.key,'anthropic-version':'2026-10-21','anthropic-dangerous-direct-browser-access':'true'};
+    if(fb)headers['anthropic-beta']='server-side-fallback-2026-07-01';
+    const body={model,max_tokens:16000,output_config:{effort:'medium'},messages:[{role:'user',content:prompt+'\n\nGib nur das JSON aus, ohne weiteren Text.'}]};
+    if(fb)body.fallbacks='default';
+    opt={method:'POST',headers,body:JSON.stringify(body)};
+  }else{
+    url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    opt={method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.7}})};
+  }
   let r;
-  try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model||'gemini-flash-latest')}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},
-    body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.7}})})}
-  catch(e){throw new Error('Keine Verbindung zur KI (Internet prüfen).')}
+  try{r=await fetch(url,opt)}catch(e){throw new Error('Keine Verbindung zur KI (Internet prüfen).')}
   const d=await r.json().catch(()=>({}));
-  if(!r.ok){const m=(d.error&&d.error.message)||('Fehler '+r.status);const e=new Error(r.status===429?'Limit des kostenlosen Tarifs erreicht – kurz warten und erneut versuchen.':(r.status===400||r.status===403||r.status===404)?'Schlüssel ungültig oder Modell nicht verfügbar ('+m+')':m);e.status=r.status;throw e}
-  const t=((d.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||'').join('').replace(/^\s*```(?:json)?/,'').replace(/```\s*$/,'').trim();
-  try{return JSON.parse(t)}catch(e){const e2=new Error('Die KI-Antwort war unvollständig.');e2.status=500;throw e2}
+  if(!r.ok){
+    const m=(d.error&&(d.error.message||d.error.type))||('Fehler '+r.status);
+    const msg=r.status===429?'Limit oder Guthaben erreicht – kurz warten oder Guthaben prüfen. ('+m+')':
+      (r.status===401||r.status===403||/api key|api_key|x-api-key/i.test(m))?'Schlüssel ungültig ('+m+')':
+      (r.status===400||r.status===404)?'Anfrage abgelehnt, evtl. Modellname falsch ('+m+')':m;
+    const e=new Error(msg);e.status=r.status;throw e;
+  }
+  let t='';
+  if(prov==='openai')t=(d.output||[]).filter(o=>o.type==='message').flatMap(o=>o.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');
+  else if(prov==='anthropic'){
+    if(d.stop_reason==='refusal'){const e=new Error('Claude hat diese Anfrage abgelehnt.');e.status=400;throw e}
+    t=(d.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('');
+  }else t=((d.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||'').join('');
+  return parseJSONText(t);
 }
 function chunks(text,size=14000){const out=[];let i=0;while(i<text.length){let end=Math.min(text.length,i+size);if(end<text.length){const p=text.lastIndexOf('\n',end);if(p>i+size*.6)end=p}out.push(text.slice(i,end));i=end}return out}
 function cleanAI(o,setId){
@@ -794,16 +839,27 @@ drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
 drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');takeFiles([...e.dataTransfer.files])});
 
 /* ---------- KI-Einstellungen ---------- */
-function openAI(){const c=aiCfg();$('#aiKey').value=c?c.key:'';$('#aiModel').value=(c&&c.model)||'gemini-flash-latest';$('#aiInfo').textContent=c?'KI ist eingerichtet.':'Noch kein Schlüssel gespeichert.';$('#aiDel').hidden=!c;$('#ai').showModal()}
-function aiLabel(){$('#aiBtn').textContent=aiCfg()?'KI: an':'KI einrichten'}
+const AKS=AK+'.keys';
+function savedKeys(){try{return JSON.parse(localStorage.getItem(AKS)||'{}')}catch(e){return{}}}
+function fillProv(p,keep){
+  const P=PROV[p],k=savedKeys()[p]||{};
+  $('#aiSteps').innerHTML=`<li>Öffne <a href="${P.keyUrl}" target="_blank" rel="noopener">${P.keyUrl.replace('https://','')}</a> und melde dich an.</li><li>Erstelle einen neuen API-Schlüssel und kopiere ihn.</li><li>Füge ihn hier ein und klick auf „Testen und speichern“.</li>`;
+  $('#aiKey').placeholder=P.keyHint;$('#aiNote').textContent=P.note;
+  if(!keep){$('#aiKey').value=k.key||'';$('#aiModel').value=k.model||P.model}
+}
+function openAI(){const c=aiCfg();const p=(c&&c.provider)||'gemini';$('#aiProv').value=p;fillProv(p);
+  $('#aiInfo').textContent=c?`Aktiv: ${PROV[p].name}.`:'Noch kein Schlüssel gespeichert.';$('#aiDel').hidden=!c;$('#ai').showModal()}
+$('#aiProv').onchange=()=>{fillProv($('#aiProv').value);$('#aiInfo').textContent=''};
+function aiLabel(){const c=aiCfg();$('#aiBtn').textContent=c?'KI: '+PROV[c.provider||'gemini'].name.split(' ')[0]:'KI einrichten'}
 $('#aiBtn').onclick=openAI;$('#aiClose').onclick=()=>$('#ai').close();
-$('#aiDel').onclick=()=>{try{localStorage.removeItem(AK)}catch(e){}aiLabel();$('#ai').close();render();toast('Schlüssel entfernt.')};
+$('#aiDel').onclick=()=>{const p=$('#aiProv').value;try{const ks=savedKeys();delete ks[p];localStorage.setItem(AKS,JSON.stringify(ks));const c=aiCfg();if(c&&(c.provider||'gemini')===p)localStorage.removeItem(AK)}catch(e){}aiLabel();$('#ai').close();render();toast('Schlüssel entfernt.')};
 $('#aiOk').onclick=async()=>{
-  const c={key:$('#aiKey').value.trim(),model:$('#aiModel').value.trim()||'gemini-flash-latest'};if(!c.key){$('#aiInfo').textContent='Bitte einen Schlüssel einfügen.';return}
+  const p=$('#aiProv').value;
+  const c={provider:p,key:$('#aiKey').value.trim(),model:$('#aiModel').value.trim()||PROV[p].model};if(!c.key){$('#aiInfo').textContent='Bitte einen Schlüssel einfügen.';return}
   const b=$('#aiOk');b.disabled=true;$('#aiInfo').textContent='Teste …';
   try{const r=await aiJSON('Antworte nur mit diesem JSON: {"ok":true}',c);if(!r||r.ok!==true)throw new Error('Unerwartete Antwort');
-    try{localStorage.setItem(AK,JSON.stringify(c))}catch(e){throw new Error('Browser-Speicher nicht verfügbar')}
-    aiLabel();$('#aiInfo').textContent='Funktioniert. KI ist eingerichtet.';render();setTimeout(()=>$('#ai').close(),900)}
+    try{localStorage.setItem(AK,JSON.stringify(c));const ks=savedKeys();ks[p]={key:c.key,model:c.model};localStorage.setItem(AKS,JSON.stringify(ks))}catch(e){throw new Error('Browser-Speicher nicht verfügbar')}
+    aiLabel();$('#aiInfo').textContent=`Funktioniert. ${PROV[p].name} ist jetzt aktiv.`;render();setTimeout(()=>$('#ai').close(),900)}
   catch(e){$('#aiInfo').textContent='Hat nicht geklappt: '+e.message}
   b.disabled=false;
 };
