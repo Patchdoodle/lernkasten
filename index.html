@@ -125,6 +125,12 @@ dialog::backdrop{background:#0007}
 .warn{font-size:14px;color:var(--mute);border-top:1.5px solid var(--line);margin-top:26px;padding-top:14px}
 .selbar .b4{background:#cfe3ff}
 mark.ml{background:#cfe3ff}
+.sum{border:1.5px solid var(--line);border-radius:14px;padding:clamp(16px,3vw,28px);margin-bottom:14px}
+.sum h3{font-size:20px;margin:16px 0 6px;box-shadow:inset 0 -.45em 0 var(--hlS);display:inline-block}.sum h3:first-child{margin-top:0}
+.sum ul{margin:0 0 8px;padding-left:1.2em}.sum li{margin-bottom:6px}
+#ai ol{padding-left:1.2em}#ai a{color:inherit}
+.opt.pick{border-color:var(--ink);background:var(--hlS)}.opt.pick kbd{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opt.missed{border-style:dashed}.opt.missed span::after{content:"  (nicht gewählt)";color:var(--mute);font-size:14px}
 .ttag{font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
 </style>
 </head>
@@ -133,6 +139,7 @@ mark.ml{background:#cfe3ff}
   <h1><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="5" width="24" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="6" y="10" width="12" height="4" rx="1" fill="#ffe14d"/><rect x="6" y="16" width="8" height="3" rx="1" fill="#1f9d55"/></svg>Lernkasten</h1>
   <span id="sync">Gespeichert in diesem Browser</span>
   <span class="sp"></span>
+  <button class="ghost" id="aiBtn">KI einrichten</button>
   <button class="ghost" id="bkBtn">Backup</button>
   <button class="pri" id="newBtn">Unterlagen importieren</button>
 </header>
@@ -152,7 +159,7 @@ mark.ml{background:#cfe3ff}
     <div class="hint" id="fileInfo"></div></div>
   <label class="lbl" for="impText">Text</label>
   <textarea id="impText" rows="8" placeholder="Lerntext hier einfügen …"></textarea>
-  <label class="row" style="margin-top:12px"><input type="checkbox" id="impGen" checked style="width:auto"> Direkt Fragen erzeugen</label>
+  <label class="row" style="margin-top:12px"><input type="checkbox" id="impGen" checked style="width:auto"> Direkt Zusammenfassung und Fragen erzeugen</label><p class="hint" id="impAiHint" style="margin:4px 0 0"></p>
   <div class="row" style="margin-top:6px"><label for="impCount" class="hint">Anzahl Fragen</label><select id="impCount" style="width:auto"><option>10</option><option selected>20</option><option>30</option><option>50</option><option value="999">So viele wie möglich</option></select></div>
   <div class="foot"><button class="ghost" id="impCancel">Abbrechen</button><button class="pri" id="impOk">Importieren</button></div>
 </div></dialog>
@@ -185,6 +192,17 @@ mark.ml{background:#cfe3ff}
   <label class="ghost" style="border:1.5px solid var(--line);border-radius:10px;padding:9px 16px;font-weight:600;cursor:pointer;min-height:44px;display:inline-flex;align-items:center">Backup laden<input type="file" id="bkIn" accept=".json,application/json" hidden></label></div>
   <p class="hint" id="bkInfo"></p>
   <div class="foot"><button class="ghost" id="bkClose">Schließen</button></div>
+</div></dialog>
+
+<dialog id="ai"><div class="dlg">
+  <h2>KI für echte Lernfragen</h2>
+  <p>Ohne KI sucht das Programm nur nach wichtigen Sätzen und Begriffen. Mit KI wird dein Text <b>zusammengefasst</b>, und daraus entstehen Fragen, die Verständnis prüfen, auch mit mehreren richtigen Antworten. Dafür brauchst du einen kostenlosen Schlüssel von Google (Gemini):</p>
+  <ol><li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</li><li>Klick auf „API-Schlüssel erstellen“ und kopiere ihn.</li><li>Füge ihn hier ein und klick auf „Testen und speichern“.</li></ol>
+  <label class="lbl" for="aiKey">API-Schlüssel</label><input id="aiKey" type="password" autocomplete="off" placeholder="AIza…">
+  <label class="lbl" for="aiModel">Modell</label><input id="aiModel" value="gemini-flash-latest">
+  <p class="hint">Der Schlüssel bleibt nur in diesem Browser. Beim Erstellen wird dein Text an Google geschickt. Im kostenlosen Tarif darf Google Eingaben zur Verbesserung seiner Dienste nutzen, also keine vertraulichen Unterlagen verwenden.</p>
+  <p class="hint" id="aiInfo"></p>
+  <div class="foot"><button class="ghost" id="aiDel" style="margin-right:auto">Schlüssel entfernen</button><button class="ghost" id="aiClose">Schließen</button><button class="pri" id="aiOk">Testen und speichern</button></div>
 </div></dialog>
 
 <div class="selbar" id="selbar" hidden>
@@ -267,9 +285,11 @@ function generateLocal(setId,text,want){
       cands.push({i,score:4,card:{type:'def',term:m[1].trim(),def:cap(m[3].trim()),sent:s}});return;
     }
     if(!p.ts.length)return;
-    const ranked=p.ts.map(t=>({t,sc:termScore(t)})).sort((a,b)=>b.sc-a.sc);
+    const ranked=p.ts.map(t=>({t,sc:termScore(t)+((freq.get(t.toLowerCase())||1)>=2?1:0)})).sort((a,b)=>b.sc-a.sc);
     let score=ranked[0].sc+(ranked[1]?ranked[1].sc*.4:0);
     if(len>60&&len<220)score+=.8;
+    const topic=p.ts.reduce((a,t)=>{const f=freq.get(t.toLowerCase())||1;return a+(f>=2?Math.log(1+f):0)},0);
+    score+=topic*1.2-(topic?0:2.5);
     if(/^(Es|Sie|Er|Dies|Diese|Dieser|Dieses|Das|Dabei|Daher|Hier|It|They|This|These)\s/.test(s))score-=1.5;
     cands.push({i,score,card:{type:'cloze',sent:s,terms:ranked.slice(0,4).map(x=>x.t)}});
   });
@@ -285,6 +305,105 @@ function generateLocal(setId,text,want){
   const now=Date.now();
   putMany([{...set,pool:pl.map(t=>({t}))},...chosen.sort((a,b)=>a.i-b.i).map((c,k)=>({kind:'card',id:uid('c_'),setId,...c.card,origin:'auto',box:1,seen:0,right:0,miss:0,created:now+k}))]);
   return chosen.length;
+}
+
+function keySentences(text,k=10){
+  const {per,freq}=analyse(text);
+  const sc=per.map((p,i)=>{const len=p.s.length;if(len<35||len>320)return{i,s:p.s,v:-1};
+    let v=p.ts.reduce((a,t)=>{const f=freq.get(t.toLowerCase())||1;return a+(f>=2?Math.log(1+f):0)},0)/Math.sqrt(Math.max(6,p.s.split(' ').length)/6);
+    if(DEF.test(p.s))v+=1.5;if(/^(Es|Sie|Er|Dies|Diese|Dabei|Daher|It|They|This)\s/.test(p.s))v-=1;return{i,s:p.s,v}});
+  return sc.filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,k).sort((a,b)=>a.i-b.i).map(x=>x.s);
+}
+
+/* ---------- KI (optional, eigener Gemini-Schlüssel) ---------- */
+const AK='lernkasten.ai';
+function aiCfg(){try{const v=JSON.parse(localStorage.getItem(AK)||'null');return v&&v.key?v:null}catch(e){return null}}
+async function aiJSON(prompt,cfgOverride){
+  const c=cfgOverride||aiCfg();if(!c)throw new Error('Kein KI-Schlüssel');
+  let r;
+  try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model||'gemini-flash-latest')}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},
+    body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.7}})})}
+  catch(e){throw new Error('Keine Verbindung zur KI (Internet prüfen).')}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok){const m=(d.error&&d.error.message)||('Fehler '+r.status);const e=new Error(r.status===429?'Limit des kostenlosen Tarifs erreicht – kurz warten und erneut versuchen.':(r.status===400||r.status===403||r.status===404)?'Schlüssel ungültig oder Modell nicht verfügbar ('+m+')':m);e.status=r.status;throw e}
+  const t=((d.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||'').join('').replace(/^\s*```(?:json)?/,'').replace(/```\s*$/,'').trim();
+  try{return JSON.parse(t)}catch(e){const e2=new Error('Die KI-Antwort war unvollständig.');e2.status=500;throw e2}
+}
+function chunks(text,size=14000){const out=[];let i=0;while(i<text.length){let end=Math.min(text.length,i+size);if(end<text.length){const p=text.lastIndexOf('\n',end);if(p>i+size*.6)end=p}out.push(text.slice(i,end));i=end}return out}
+function cleanAI(o,setId){
+  if(!o||typeof o!=='object')return null;
+  const q=uniq([].concat(o.q||[])),c=uniq([].concat(o.correct||[])),w=uniq([].concat(o.wrong||[])).filter(x=>!c.some(y=>norm(y)===norm(x)));
+  if(!q.length||!c.length||w.length<2)return null;
+  const multi=o.type==='multi'&&c.length>=2;
+  return{kind:'card',id:uid('c_'),setId,type:'mc',multi,q:q.slice(0,8),correct:c.slice(0,multi?8:6),wrong:w.slice(0,16),explain:String(o.explain||''),source:String(o.source||''),topic:String(o.topic||''),origin:'ai',box:1,seen:0,right:0,miss:0,created:Date.now()};
+}
+const gen={};
+async function aiGenerate(setId,total,text){
+  const set=S.sets[setId];const src=text||set.text;
+  const parts=chunks(src);const per=parts.map((_,i)=>Math.max(3,Math.floor(total/parts.length)+(i<total%parts.length?1:0)));
+  gen[setId]={done:0,total:parts.length,label:'Die KI liest deinen Text und erstellt Zusammenfassung und Fragen'};render();
+  let made=0,err='',fresh=!text||!(set.summary&&set.summary.length);
+  for(let i=0;i<parts.length;i++){
+    const existing=setCards(setId).filter(c=>c.q).slice(-60).map(c=>c.q[0]).join(' | ')||'keine';
+    const prompt=`Du bist ein erfahrener Dozent und erstellst Prüfungsfragen wie in einer Online-Klausur.
+Schritt 1: Fasse die wichtigsten Lerninhalte des Materials zusammen: zentrale Begriffe, Definitionen, Zusammenhänge, Gründe, Abgrenzungen, Abläufe und wichtige Zahlen. Lass Nebensächliches weg (Auflockerungsbeispiele, Formatierung, Quellenangaben, Seitenzahlen, Lernziele-Floskeln).
+Schritt 2: Erstelle aus GENAU DIESEN Kernaussagen ${per[i]} Multiple-Choice-Fragen, die Verständnis prüfen, nicht bloßes Wiedererkennen von Wörtern. Gute Fragen fragen nach dem Warum, nach Unterschieden ("Was unterscheidet X von Y?"), nach Zusammenhängen ("Welche Aussage erfasst am besten, warum ...?") und nach Anwendung auf ein kurzes Szenario.
+Etwa ein Drittel der Fragen sind Mehrfachauswahl ("type":"multi", z. B. "Welche der folgenden Aussagen über ... treffen zu?"), der Rest Einfachauswahl ("type":"single").
+Für jede Frage:
+- "type": "single" oder "multi"
+- "topic": zugehörige Kernaussage (kurz)
+- "q": 3 unterschiedlich formulierte Fassungen derselben Frage
+- "correct": bei single 2 bis 3 Formulierungen derselben richtigen Antwort; bei multi 3 bis 4 VERSCHIEDENE zutreffende Aussagen
+- "wrong": 6 plausible, aber eindeutig falsche Antworten (typische Denkfehler, Übertreibungen wie "immer", "automatisch", "nur", Verwechslungen), ähnlich lang und im gleichen Stil wie die richtigen. Keine "Alle/Keine der genannten".
+- "explain": 1 bis 2 Sätze, warum das richtig ist
+- "source": kurzes wörtliches Zitat (höchstens 25 Wörter) aus dem Material als Beleg
+Keine Wiederholung dieser vorhandenen Fragen: ${existing}
+Schreibe in der Sprache des Materials.
+Antworte ausschließlich mit JSON: {"summary":[{"title":"Kernthema","points":["Kernaussage","..."]}],"questions":[{"type":"single","topic":"...","q":["..."],"correct":["..."],"wrong":["..."],"explain":"...","source":"..."}]}
+
+Lernmaterial (Teil ${i+1} von ${parts.length}):
+<<<
+${parts[i]}
+>>>`;
+    let tries=0;
+    while(true){
+      try{
+        const res=await aiJSON(prompt);
+        const sum=Array.isArray(res.summary)?res.summary.filter(x=>x&&x.title).map(x=>({title:String(x.title),points:uniq([].concat(x.points||[]))})):[];
+        const cards=(Array.isArray(res.questions)?res.questions:[]).map(o=>cleanAI(o,setId)).filter(Boolean);
+        const s0=S.sets[setId];
+        putMany([{...s0,summary:[...(fresh&&i===0?[]:(s0.summary||[])),...sum]},...cards]);made+=cards.length;break;
+      }catch(e){
+        if((e.status===429||e.status===500||e.status===503)&&tries<2){tries++;gen[setId].label='Kurze Pause (Limit), dann geht es weiter';render();await new Promise(r=>setTimeout(r,e.status===429?30000:4000));gen[setId].label='Die KI liest deinen Text und erstellt Zusammenfassung und Fragen';continue}
+        err=e.message||'Ein Teil konnte nicht ausgewertet werden.';break;
+      }
+    }
+    if(err&&!made)break;
+    gen[setId].done++;render();
+  }
+  delete gen[setId];render();
+  toast(err?(made?`${made} Fragen erstellt. Hinweis: ${err}`:err):`${made} Fragen und eine Zusammenfassung erstellt.`);
+}
+async function aiVary(setId){
+  const cs=setCards(setId).filter(c=>c.q&&c.correct);if(!cs.length){toast('Keine Multiple-Choice-Fragen zum Umformulieren.');return}
+  gen[setId]={done:0,total:Math.ceil(cs.length/12),label:'Die KI formuliert die Fragen neu'};render();let err='';
+  for(let i=0;i<cs.length;i+=12){
+    const batch=cs.slice(i,i+12);
+    const prompt=`Hier sind Multiple-Choice-Lernkarten. Erzeuge für jede Karte neue Abwechslung, ohne den Inhalt zu verändern:
+- "q": 2 neue, anders formulierte Fassungen der Frage (gleiche Bedeutung)
+- "correct": bei normalen Karten 1 neue Formulierung der richtigen Antwort; bei Karten mit "multi":true 1 bis 2 weitere zutreffende Aussagen zum selben Thema
+- "wrong": 4 neue plausible, eindeutig falsche Antworten, die sich von den bisherigen unterscheiden
+Sprache der Karten beibehalten. Antworte ausschließlich mit einem JSON-Array: [{"id":"...","q":["..."],"correct":["..."],"wrong":["..."]}]
+Karten:
+${JSON.stringify(batch.map(c=>({id:c.id,multi:!!c.multi,q:c.q[0],correct:c.correct.slice(0,c.multi?4:1),wrong:c.wrong.slice(0,6)})))}`;
+    try{const res=await aiJSON(prompt);
+      for(const o of (Array.isArray(res)?res:[])){const c=S.cards[o&&o.id];if(!c)continue;
+        const n={...c,q:uniq([...c.q,...[].concat(o.q||[])]).slice(-8),correct:uniq([...c.correct,...[].concat(o.correct||[])]).slice(-8)};
+        n.wrong=uniq([...[].concat(o.wrong||[]),...c.wrong]).filter(x=>!n.correct.some(y=>norm(y)===norm(x))).slice(0,16);put(n)}
+    }catch(e){err=e.message;break}
+    gen[setId].done++;render();
+  }
+  delete gen[setId];render();toast(err||'Neue Formulierungen hinzugefügt.');
 }
 
 /* ---------- Ablenker finden ---------- */
@@ -327,6 +446,7 @@ function select(id){cur=id;quiz=null;delArm=false;editText=false;draft=newDraft(
 function runGen(id,want,text){
   const s=S.sets[id];const t=text||s.text;
   if(!t.trim()){toast('Dieses Set hat keinen Text.');return}
+  if(aiCfg()){if(gen[id])return;aiGenerate(id,Math.min(want,60),text);return}
   const n=generateLocal(id,t,want);
   toast(n?`${n} neue Fragen erstellt.`:'Keine neuen Fragen gefunden – markiere selbst im Text.');render();
 }
@@ -361,10 +481,16 @@ function buildQ(card,all){
     if(w.length<2)return null;
     return{id:card.id,q:pick(['Welcher Begriff wird hier beschrieben?','Wie heißt das?','Wozu passt diese Beschreibung?']),ctx:esc(card.def),opts:shuffle([{t:card.term,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
   }
+  const src=card.source?`<q style="display:block;color:var(--mute);font-style:italic;margin-top:6px">${esc(card.source)}</q>`:'';
+  if(card.multi&&card.correct.length>=2){
+    const k=Math.min(card.correct.length,2+Math.floor(Math.random()*2)),total=Math.max(4,k+2);
+    const cs=shuffle(card.correct).slice(0,k),ws=shuffle(card.wrong).slice(0,total-k);
+    return{id:card.id,q:pick(card.q),multi:true,sel:[],opts:shuffle([...cs.map(t=>({t,ok:true})),...ws.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')+src};
+  }
   const c=pick(card.correct);
   let w=shuffle(card.wrong.filter(x=>norm(x)!==norm(c))).slice(0,3);
   if(w.length<3){const extra=shuffle(all.filter(o=>o.id!==card.id&&o.correct).map(o=>o.correct[0]).filter(x=>!w.includes(x)&&!card.correct.some(y=>norm(y)===norm(x))));w=w.concat(extra.slice(0,3-w.length))}
-  return{id:card.id,q:pick(card.q),opts:shuffle([{t:c,ok:true},...w.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')};
+  return{id:card.id,q:pick(card.q),opts:shuffle([{t:c,ok:true},...w.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')+src};
 }
 function startQuiz(onlyIds){
   const all=setCards(cur);
@@ -380,7 +506,14 @@ function startQuiz(onlyIds){
 }
 function answer(k){
   const it=quiz.items[quiz.i];if(it.chosen!==null)return;
-  it.chosen=k;const ok=it.opts[k].ok;if(ok)quiz.score++;
+  if(it.multi){const i=it.sel.indexOf(k);if(i<0)it.sel.push(k);else it.sel.splice(i,1);render();return}
+  it.chosen=k;settle(it,it.opts[k].ok);
+}
+function check(){const it=quiz.items[quiz.i];if(!it||!it.multi||it.chosen!==null)return;if(!it.sel.length){toast('Wähle mindestens eine Antwort.');return}
+  it.chosen=-1;settle(it,it.opts.every((o,k)=>o.ok===it.sel.includes(k)));
+}
+function settle(it,ok){
+  it.ok=ok;if(ok)quiz.score++;
   const c=S.cards[it.id];
   if(c)put({...c,seen:(c.seen||0)+1,right:(c.right||0)+(ok?1:0),miss:(c.miss||0)+(ok?0:1),box:ok?Math.min(5,(c.box||1)+1):1,last:Date.now()});
   render();
@@ -399,7 +532,9 @@ function render(){
   m.innerHTML=`<div class="sethead"><h2>${esc(s.title)}</h2>
     <button class="ghost" id="ren">Umbenennen</button><button class="ghost" id="delSet">${delArm?'Wirklich löschen?':'Löschen'}</button></div>
     <div class="stats"><span><b>${cs.length}</b> Fragen</span><span><b>${mastery(cs)} %</b> sicher</span><span><b>${due}</b> zum Wiederholen</span></div>
+    ${gen[cur]?`<div class="gen" role="status"><b>${esc(gen[cur].label)} …</b> Teil ${Math.min(gen[cur].done+1,gen[cur].total)} von ${gen[cur].total}<div class="bar" style="margin:8px 0 0"><i style="width:${Math.round(gen[cur].done/gen[cur].total*100)}%"></i></div></div>`:''}
     <div class="tabs" role="tablist">
+      <button data-tab="sum" class="${tab==='sum'?'on':''}">Zusammenfassung</button>
       <button data-tab="practice" class="${tab==='practice'?'on':''}">Üben</button>
       <button data-tab="cards" class="${tab==='cards'?'on':''}">Fragen (${cs.length})</button>
       <button data-tab="mark" class="${tab==='mark'?'on':''}">Text &amp; markieren</button>
@@ -407,6 +542,7 @@ function render(){
   const p=$('#panel');
   if(tab==='practice')p.innerHTML=practiceView(cs);
   else if(tab==='cards')p.innerHTML=cardsView(cs);
+  else if(tab==='sum')p.innerHTML=sumView(s);
   else{p.innerHTML=markView(s);paintMarks()}
   if(tab==='cards'){const f=$('#flt');if(f&&render.flt){f.value=render.flt;filterCards()}}
 }
@@ -424,30 +560,40 @@ function practiceView(cs){
     <label class="lbl">Auswahl</label><div class="row">${[['weak','Schwächen zuerst'],['rand','Zufall'],['miss','Nur Fehler']].map(([k,t])=>`<button class="${cfg.mode===k?'pri':'ghost'}" data-mode="${k}">${t}</button>`).join('')}</div>
     <div class="row" style="margin-top:22px"><button class="pri" data-act="start" style="min-width:180px">Los geht's</button></div></div>`;
   if(quiz.i>=quiz.items.length){
-    const wrong=quiz.items.filter(it=>it.chosen!==null&&!it.opts[it.chosen].ok);
+    const wrong=quiz.items.filter(it=>it.chosen!==null&&!it.ok);
     return`<div class="quiz"><div class="big">${quiz.score}/${quiz.items.length}</div><p>${quiz.score===quiz.items.length?'Alles richtig. Stark!':`${wrong.length} Fehler – die kommen in den nächsten Runden öfter.`}</p>
-      ${wrong.length?`<ul class="miss">${wrong.map(it=>`<li><b>${it.ctx||esc(it.q)}</b><span class="c">${esc(it.opts.find(o=>o.ok).t)}</span></li>`).join('')}</ul>`:''}
+      ${wrong.length?`<ul class="miss">${wrong.map(it=>`<li><b>${it.ctx||esc(it.q)}</b><span class="c">${it.opts.filter(o=>o.ok).map(o=>esc(o.t)).join(' · ')}</span></li>`).join('')}</ul>`:''}
       <div class="row">${wrong.length?'<button class="pri" data-act="retry">Fehler wiederholen</button>':''}<button class="${wrong.length?'ghost':'pri'}" data-act="start">Neue Runde</button><button class="ghost" data-act="stop">Fertig</button></div></div>`;
   }
   const it=quiz.items[quiz.i],done=it.chosen!==null;
-  const ok=done&&it.opts[it.chosen].ok;
+  const ok=done&&it.ok;
   return`<div class="quiz"><div class="qmeta"><span>Frage ${quiz.i+1} von ${quiz.items.length}</span><span>${quiz.score} richtig</span></div>
     <div class="bar"><i style="width:${quiz.i/quiz.items.length*100}%"></i></div>
-    <div class="qtext"><span>${esc(it.q)}</span></div>
+    <div class="qtext"><span>${esc(it.q)}</span></div>${it.multi?'<p class="hint" style="margin:-10px 0 16px">Mehrere Antworten können richtig sein.</p>':''}
     ${it.ctx?`<div class="q-ctx">${it.ctx}</div>`:''}
-    <div class="opts">${it.opts.map((o,k)=>{let cl='';if(done){if(o.ok)cl='ok';else if(k===it.chosen)cl='no';else cl='dim'}
+    <div class="opts">${it.opts.map((o,k)=>{let cl='';const picked=it.multi?it.sel.includes(k):k===it.chosen;if(done){if(o.ok)cl='ok'+(it.multi&&!picked?' missed':'');else if(picked)cl='no';else cl='dim'}else if(picked)cl='pick'
       return`<button class="opt ${cl}" data-ans="${k}" ${done?'aria-disabled="true"':''}><kbd>${k+1}</kbd><span>${esc(o.t)}</span></button>`}).join('')}</div>
-    ${done?`<div class="fb ${ok?'':'bad'}"><h3>${ok?'Richtig':'Leider falsch'}</h3>${ok?'':`<div>Richtig ist: <b>${esc(it.opts.find(o=>o.ok).t)}</b></div>`}${it.fb?`<div style="margin-top:6px">${it.fb}</div>`:''}</div>
-    <div class="row" style="margin-top:16px"><button class="pri" data-act="next" id="nextBtn">${quiz.i+1<quiz.items.length?'Weiter':'Ergebnis'} <span class="hint" style="color:inherit">(Enter)</span></button><button class="ghost" data-act="stop">Runde beenden</button></div>`:'<p class="hint" style="margin-top:14px">Tipp: Tasten 1–4 zum Antworten.</p>'}</div>`;
+    ${done?`<div class="fb ${ok?'':'bad'}"><h3>${ok?'Richtig':'Leider falsch'}</h3>${ok?'':`<div>Richtig ${it.multi?'sind':'ist'}: <b>${it.opts.filter(o=>o.ok).map(o=>esc(o.t)).join(' · ')}</b></div>`}${it.fb?`<div style="margin-top:6px">${it.fb}</div>`:''}</div>
+    <div class="row" style="margin-top:16px"><button class="pri" data-act="next" id="nextBtn">${quiz.i+1<quiz.items.length?'Weiter':'Ergebnis'} <span class="hint" style="color:inherit">(Enter)</span></button><button class="ghost" data-act="stop">Runde beenden</button></div>`:(it.multi?'<div class="row" style="margin-top:16px"><button class="pri" data-act="check">Antwort prüfen <span class="hint" style="color:inherit">(Enter)</span></button></div>':'<p class="hint" style="margin-top:14px">Tipp: Tasten 1–4 zum Antworten.</p>')}</div>`;
 }
 function cardLabel(c){
   if(c.type==='cloze'){let s=esc(c.sent);for(const t of c.terms){s=s.replace(esc(t),'<mark class="ml">'+esc(t)+'</mark>')}return{q:s,a:'',t:'Lückentext'}}
   if(c.type==='def')return{q:esc(c.term),a:esc(c.def),t:'Begriff'};
-  return{q:esc(c.q[0]),a:esc(c.correct[0]),t:c.origin==='manual'?'selbst markiert':'Frage'};
+  return{q:esc(c.q[0]),a:c.correct.slice(0,c.multi?4:1).map(esc).join(' · '),t:c.origin==='manual'?'selbst markiert':c.multi?'Mehrfachauswahl':c.origin==='ai'?'KI-Frage':'Frage'};
 }
+function sumView(s){
+  const btn=gen[cur]?'':aiCfg()?'<button class="pri" data-act="gen">Zusammenfassung und Fragen mit KI erstellen</button>':'<button class="pri" data-act="aiset">KI einrichten</button>';
+  if(s.summary&&s.summary.length)return`<div class="sum">${s.summary.map(b=>`<h3>${esc(b.title)}</h3><ul>${b.points.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</div>
+    <p class="hint">Zusammenfassung von der KI. Die Fragen unter „Üben“ basieren auf diesen Kernaussagen.</p>`;
+  const ks=keySentences(s.text,12);
+  return`<div class="sum"><h3>Kernsätze aus deinem Text</h3>${ks.length?`<ul>${ks.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="hint">Kein Text vorhanden.</p>'}</div>
+    <p class="hint">Diese Sätze hat das Programm ohne KI als die wichtigsten erkannt (häufige Fachbegriffe, Definitionen). ${aiCfg()?'':'Für eine echte Zusammenfassung und Fragen, die Verständnis prüfen, richte einen kostenlosen KI-Schlüssel ein.'}</p>
+    ${btn}`;
+}
+
 function cardsView(cs){
   return`<div class="row" style="margin-bottom:14px"><input id="flt" placeholder="Fragen durchsuchen" style="flex:1;min-width:200px">
-    <button class="ghost" data-act="add">Frage hinzufügen</button><button class="ghost" data-act="gen">Mehr Fragen erzeugen</button></div>
+    <button class="ghost" data-act="add">Frage hinzufügen</button><button class="ghost" data-act="gen" ${gen[cur]?'disabled':''}>Mehr Fragen erzeugen</button>${aiCfg()?`<button class="ghost" data-act="vary" ${gen[cur]?'disabled':''}>Alle neu formulieren (KI)</button>`:''}</div>
     ${cs.length?`<div class="clist">${cs.sort((a,b)=>a.created-b.created).map(c=>{const L=cardLabel(c);return`<div class="ci" data-search="${esc(norm((c.sent||'')+' '+(c.term||'')+' '+(c.def||'')+' '+(c.q||[]).join(' ')+' '+(c.correct||[]).join(' ')))}">
       <div><div class="qq">${L.q}</div>${L.a?`<div class="aa">${L.a}</div>`:''}
       <div class="mm"><span class="pips" title="Lernstand">${[1,2,3,4,5].map(n=>`<i class="${n<=(c.box||1)?'f':''}"></i>`).join('')}</span><span class="ttag">${L.t}</span></div></div>
@@ -489,8 +635,8 @@ document.addEventListener('click',e=>{
   const a=t.dataset.act;if(!a)return;
   ({import:openImport,demo:loadDemo,start:()=>startQuiz(),next,
    stop:()=>{quiz=null;render()},
-   retry:()=>{const ids=quiz.items.filter(it=>!it.opts[it.chosen].ok).map(it=>it.id);startQuiz(ids)},
-   gen:()=>runGen(cur,20),add:()=>openEditor(null),
+   retry:()=>{const ids=quiz.items.filter(it=>!it.ok).map(it=>it.id);startQuiz(ids)},check,
+   gen:()=>runGen(cur,20),add:()=>openEditor(null),vary:()=>aiVary(cur),aiset:openAI,
    edittext:()=>{if(editText){const s=S.sets[cur];put({...s,text:$('#txt').value})}editText=!editText;render()},
    addr:()=>{syncDraft();draft.correct.push('');render();focusLast('correct')},
    addf:()=>{syncDraft();draft.wrong.push('');render();focusLast('wrong')},
@@ -505,6 +651,7 @@ document.addEventListener('keydown',e=>{
   const it=quiz.items[quiz.i];if(!it)return;
   if(/^[1-9]$/.test(e.key)&&it.chosen===null&&+e.key<=it.opts.length){answer(+e.key-1);e.preventDefault()}
   else if(e.key==='Enter'&&it.chosen!==null){next();e.preventDefault()}
+  else if(e.key==='Enter'&&it.multi){check();e.preventDefault()}
 });
 
 /* ---------- markieren ---------- */
@@ -599,6 +746,7 @@ $('#edOk').onclick=()=>{
 function openImport(){
   const sets=Object.values(S.sets);
   $('#impTarget').innerHTML='<option value="">Neues Lernset</option>'+sets.map(s=>`<option value="${esc(s.id)}">Hinzufügen zu: ${esc(s.title)}</option>`).join('');
+  $('#impAiHint').textContent=aiCfg()?'Mit KI: echte Zusammenfassung und Verständnisfragen.':'Ohne KI nur einfache Lückentexte. Für echte Lernfragen oben „KI einrichten“.';
   $('#impTitleWrap').hidden=false;$('#impText').value='';$('#impTitle').value='';$('#fileInfo').textContent='';$('#imp').showModal();
 }
 $('#impTarget').onchange=()=>$('#impTitleWrap').hidden=!!$('#impTarget').value;
@@ -644,6 +792,22 @@ const drop=$('#drop');
 drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
 drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
 drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');takeFiles([...e.dataTransfer.files])});
+
+/* ---------- KI-Einstellungen ---------- */
+function openAI(){const c=aiCfg();$('#aiKey').value=c?c.key:'';$('#aiModel').value=(c&&c.model)||'gemini-flash-latest';$('#aiInfo').textContent=c?'KI ist eingerichtet.':'Noch kein Schlüssel gespeichert.';$('#aiDel').hidden=!c;$('#ai').showModal()}
+function aiLabel(){$('#aiBtn').textContent=aiCfg()?'KI: an':'KI einrichten'}
+$('#aiBtn').onclick=openAI;$('#aiClose').onclick=()=>$('#ai').close();
+$('#aiDel').onclick=()=>{try{localStorage.removeItem(AK)}catch(e){}aiLabel();$('#ai').close();render();toast('Schlüssel entfernt.')};
+$('#aiOk').onclick=async()=>{
+  const c={key:$('#aiKey').value.trim(),model:$('#aiModel').value.trim()||'gemini-flash-latest'};if(!c.key){$('#aiInfo').textContent='Bitte einen Schlüssel einfügen.';return}
+  const b=$('#aiOk');b.disabled=true;$('#aiInfo').textContent='Teste …';
+  try{const r=await aiJSON('Antworte nur mit diesem JSON: {"ok":true}',c);if(!r||r.ok!==true)throw new Error('Unerwartete Antwort');
+    try{localStorage.setItem(AK,JSON.stringify(c))}catch(e){throw new Error('Browser-Speicher nicht verfügbar')}
+    aiLabel();$('#aiInfo').textContent='Funktioniert. KI ist eingerichtet.';render();setTimeout(()=>$('#ai').close(),900)}
+  catch(e){$('#aiInfo').textContent='Hat nicht geklappt: '+e.message}
+  b.disabled=false;
+};
+aiLabel();
 
 /* ---------- backup ---------- */
 $('#bkBtn').onclick=()=>{$('#bkInfo').textContent=`${Object.keys(S.sets).length} Lernsets, ${Object.keys(S.cards).length} Fragen in diesem Browser.`;$('#bk').showModal()};
