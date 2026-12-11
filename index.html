@@ -337,9 +337,23 @@ function parseJSONText(t){
   if(st>=0&&en>st){try{return JSON.parse(t.slice(st,en+1))}catch(e){}}
   const e2=new Error('Die KI-Antwort war unvollständig.');e2.status=500;throw e2;
 }
-async function aiJSON(prompt,cfgOverride){
+const FALLBACK={gemini:['gemini-flash-lite-latest','gemini-flash-latest'],openai:[],anthropic:[]};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function aiJSON(prompt,cfgOverride,onWait){
   const c=cfgOverride||aiCfg();if(!c)throw new Error('Kein KI-Schlüssel');
-  const prov=c.provider||'gemini',model=c.model||PROV[prov].model;
+  const prov=c.provider||'gemini',first=c.model||PROV[prov].model;
+  const models=[first,...FALLBACK[prov].filter(m=>m!==first)];
+  let last;
+  for(const model of models){
+    for(let t=0;t<2;t++){
+      try{return await aiOnce(prompt,c,prov,model)}
+      catch(e){last=e;const busy=e.status===503||e.status===529||e.status===500||(e.status===429&&/demand|overload|unavailable|busy/i.test(e.raw||''));
+        if(!busy)throw e;if(t<1){onWait&&onWait(`${PROV[prov].name} ist ausgelastet, neuer Versuch …`);await sleep(2000)}else onWait&&onWait(`${PROV[prov].name} ist ausgelastet, versuche ein anderes Modell …`)}
+    }
+  }
+  const e=new Error(`${PROV[prov].name} ist gerade überlastet. Bitte in ein paar Minuten erneut versuchen oder einen anderen Anbieter wählen.`);e.status=503;e.busy=true;throw e;
+}
+async function aiOnce(prompt,c,prov,model){
   let url,opt;
   if(prov==='openai'){
     url='https://api.openai.com/v1/responses';
@@ -361,10 +375,10 @@ async function aiJSON(prompt,cfgOverride){
   const d=await r.json().catch(()=>({}));
   if(!r.ok){
     const m=(d.error&&(d.error.message||d.error.type))||('Fehler '+r.status);
-    const msg=r.status===429?'Limit oder Guthaben erreicht – kurz warten oder Guthaben prüfen. ('+m+')':
+    const msg=(r.status===503||r.status===529)?'Server überlastet ('+m+')':r.status===429?'Limit oder Guthaben erreicht – kurz warten oder Guthaben prüfen. ('+m+')':
       (r.status===401||r.status===403||/api key|api_key|x-api-key/i.test(m))?'Schlüssel ungültig ('+m+')':
       (r.status===400||r.status===404)?'Anfrage abgelehnt, evtl. Modellname falsch ('+m+')':m;
-    const e=new Error(msg);e.status=r.status;throw e;
+    const e=new Error(msg);e.status=r.status;e.raw=m;throw e;
   }
   let t='';
   if(prov==='openai')t=(d.output||[]).filter(o=>o.type==='message').flatMap(o=>o.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');
@@ -413,13 +427,13 @@ ${parts[i]}
     let tries=0;
     while(true){
       try{
-        const res=await aiJSON(prompt);
+        const res=await aiJSON(prompt,null,m=>{gen[setId].label=m;render()});gen[setId].label='Die KI liest deinen Text und erstellt Zusammenfassung und Fragen';
         const sum=Array.isArray(res.summary)?res.summary.filter(x=>x&&x.title).map(x=>({title:String(x.title),points:uniq([].concat(x.points||[]))})):[];
         const cards=(Array.isArray(res.questions)?res.questions:[]).map(o=>cleanAI(o,setId)).filter(Boolean);
         const s0=S.sets[setId];
         putMany([{...s0,summary:[...(fresh&&i===0?[]:(s0.summary||[])),...sum]},...cards]);made+=cards.length;break;
       }catch(e){
-        if((e.status===429||e.status===500||e.status===503)&&tries<2){tries++;gen[setId].label='Kurze Pause (Limit), dann geht es weiter';render();await new Promise(r=>setTimeout(r,e.status===429?30000:4000));gen[setId].label='Die KI liest deinen Text und erstellt Zusammenfassung und Fragen';continue}
+        if(!e.busy&&(e.status===429||e.status===500)&&tries<2){tries++;gen[setId].label='Kurze Pause (Limit), dann geht es weiter';render();await new Promise(r=>setTimeout(r,e.status===429?30000:4000));gen[setId].label='Die KI liest deinen Text und erstellt Zusammenfassung und Fragen';continue}
         err=e.message||'Ein Teil konnte nicht ausgewertet werden.';break;
       }
     }
@@ -857,7 +871,10 @@ $('#aiOk').onclick=async()=>{
   const p=$('#aiProv').value;
   const c={provider:p,key:$('#aiKey').value.trim(),model:$('#aiModel').value.trim()||PROV[p].model};if(!c.key){$('#aiInfo').textContent='Bitte einen Schlüssel einfügen.';return}
   const b=$('#aiOk');b.disabled=true;$('#aiInfo').textContent='Teste …';
-  try{const r=await aiJSON('Antworte nur mit diesem JSON: {"ok":true}',c);if(!r||r.ok!==true)throw new Error('Unerwartete Antwort');
+  const store=()=>{localStorage.setItem(AK,JSON.stringify(c));const ks=savedKeys();ks[p]={key:c.key,model:c.model};localStorage.setItem(AKS,JSON.stringify(ks));aiLabel();render()};
+  try{let r;try{r=await aiJSON('Antworte nur mit diesem JSON: {"ok":true}',c,m=>$('#aiInfo').textContent=m)}
+    catch(e){if(e.busy){try{store()}catch(x){}$('#aiInfo').textContent='Schlüssel gespeichert. Der Anbieter ist gerade überlastet, deshalb konnte ich ihn nicht testen. Versuch es beim Erstellen der Fragen einfach in ein paar Minuten.';b.disabled=false;return}throw e}
+    if(!r||r.ok!==true)throw new Error('Unerwartete Antwort');
     try{localStorage.setItem(AK,JSON.stringify(c));const ks=savedKeys();ks[p]={key:c.key,model:c.model};localStorage.setItem(AKS,JSON.stringify(ks))}catch(e){throw new Error('Browser-Speicher nicht verfügbar')}
     aiLabel();$('#aiInfo').textContent=`Funktioniert. ${PROV[p].name} ist jetzt aktiv.`;render();setTimeout(()=>$('#ai').close(),900)}
   catch(e){$('#aiInfo').textContent='Hat nicht geklappt: '+e.message}
