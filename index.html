@@ -134,6 +134,25 @@ mark.ml{background:#cfe3ff}
 #ai ol{padding-left:1.2em}#ai a{color:inherit}
 .opt.pick{border-color:var(--ink);background:var(--hlS)}.opt.pick kbd{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .opt.missed{border-style:dashed}.opt.missed span::after{content:"  (nicht gewählt)";color:var(--mute);font-size:14px}
+.qtype.df{background:light-dark(#d9f7c9,#16391f)}.qtype.dm{background:light-dark(#d9f7c9,#16391f)}
+.myans{border:1.5px dashed var(--line);border-radius:12px;padding:10px 14px;margin-bottom:12px;white-space:pre-wrap}
+.verdict{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--bg);border-left:6px solid var(--mute)}
+.verdict.v-richtig{border-color:var(--ok)}.verdict.v-teilweise{border-color:#e6a700}.verdict.v-falsch{border-color:var(--no)}
+.defs{margin:0 0 10px}.defs>div{padding:8px 0;border-bottom:1px solid var(--line)}.defs dt{font-weight:600}.defs dd{margin:2px 0 0}
+.lnk{border:0;background:none;padding:0 4px;min-height:0;font-weight:500;font-size:14px;color:var(--mute);text-decoration:underline}
+.si.exm{background:var(--ink);color:var(--bg);margin-bottom:14px}.si.exm small{color:inherit;opacity:.75}.si.exm.on{outline:3px solid var(--hl)}
+.exbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.exbar .sp{flex:1}
+.clock{font:600 20px Archivo,system-ui;padding:4px 12px;border-radius:8px;background:var(--card)}.clock.low{background:var(--noS);color:var(--no)}
+.exnav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}.exnav button{min-height:36px;min-width:40px;padding:4px 8px;border-color:var(--line);font-weight:500}
+.exnav button.done{background:var(--hlS)}.exnav button.cur{border-color:var(--ink);border-width:2.5px}
+.result{display:flex;gap:28px;align-items:center;padding:22px;border-radius:16px;border:1.5px solid var(--line);flex-wrap:wrap}
+.result.pass{background:var(--okS)}.result.fail{background:var(--noS)}.result .big{font-size:84px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,2fr) 60px;gap:12px;align-items:center;padding:6px 0}
+.sbar{height:10px;background:var(--line);border-radius:6px;overflow:hidden}.sbar i{display:block;height:100%;background:var(--ok)}
+.num{text-align:right;white-space:nowrap}
+.review{padding-left:1.4em}.review>li{padding:12px 0;border-bottom:1px solid var(--line)}.review>li.no .rq b{color:var(--no)}.review>li.part .rq b{color:#b07d00}
+.review ul{list-style:none;padding:0;margin:6px 0}.review ul li{padding:2px 0}.review ul li.r{color:var(--ok);font-weight:600}.review ul li.p:not(.r){color:var(--no)}
+.hist{border-collapse:collapse;width:100%}.hist th,.hist td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.hist th{font-size:13px;color:var(--mute)}
 .ttag{font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
 </style>
 </head>
@@ -142,6 +161,7 @@ mark.ml{background:#cfe3ff}
   <h1><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="5" width="24" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="6" y="10" width="12" height="4" rx="1" fill="#ffe14d"/><rect x="6" y="16" width="8" height="3" rx="1" fill="#1f9d55"/></svg>Lernkasten</h1>
   <span id="sync">Gespeichert in diesem Browser</span>
   <span class="sp"></span>
+  <button class="ghost" id="exBtn">Prüfung</button>
   <button class="ghost" id="aiBtn">KI einrichten</button>
   <button class="ghost" id="bkBtn">Backup</button>
   <button class="pri" id="newBtn">Unterlagen importieren</button>
@@ -183,7 +203,9 @@ mark.ml{background:#cfe3ff}
   </div>
   <div id="edDf">
     <label class="lbl" for="edDt">Begriff</label><input id="edDt">
-    <label class="lbl" for="edDd">Erklärung / Definition</label><textarea id="edDd" rows="4"></textarea>
+    <label class="lbl" for="edDd">Definition</label><textarea id="edDd" rows="4"></textarea>
+    <label class="lbl" for="edDp">Themenbereich</label><input id="edDp" placeholder="z. B. Compliance-Grundlagen">
+    <label class="lbl" for="edDw">Falsche Definitionen für Multiple Choice (eine pro Zeile, optional)</label><textarea id="edDw" rows="4"></textarea>
   </div>
   <div class="foot"><button class="ghost" id="edDel" style="margin-right:auto">Löschen</button><button class="ghost" id="edCancel">Abbrechen</button><button class="pri" id="edOk">Speichern</button></div>
 </div></dialog>
@@ -410,6 +432,7 @@ async function aiGenerate(setId,total,text){
     const prompt=`Du bist ein erfahrener Dozent und erstellst Prüfungsfragen wie in einer Online-Klausur.
 Schritt 1: Fasse die wichtigsten Lerninhalte des Materials zusammen: zentrale Begriffe, Definitionen, Zusammenhänge, Gründe, Abgrenzungen, Abläufe und wichtige Zahlen. Lass Nebensächliches weg (Auflockerungsbeispiele, Formatierung, Quellenangaben, Seitenzahlen, Lernziele-Floskeln).
 Schritt 2: Erstelle aus GENAU DIESEN Kernaussagen ${per[i]} Multiple-Choice-Fragen, die Verständnis prüfen, nicht bloßes Wiedererkennen von Wörtern. Gute Fragen fragen nach dem Warum, nach Unterschieden ("Was unterscheidet X von Y?"), nach Zusammenhängen ("Welche Aussage erfasst am besten, warum ...?") und nach Anwendung auf ein kurzes Szenario.
+Fragen nach dem Muster "Welche Aussage stimmt?" nennen IMMER das Thema, um das es geht (z. B. "Welche Aussage über X trifft zu?"), und alle Antwortoptionen beziehen sich auf genau dieses Thema.
 Etwa ein Drittel der Fragen sind Mehrfachauswahl ("type":"multi", z. B. "Welche der folgenden Aussagen über ... treffen zu?"), der Rest Einfachauswahl ("type":"single").
 Für jede Frage:
 - "type": "single" oder "multi"
@@ -421,7 +444,8 @@ Für jede Frage:
 - "source": kurzes wörtliches Zitat (höchstens 25 Wörter) aus dem Material als Beleg
 Keine Wiederholung dieser vorhandenen Fragen: ${existing}
 Schreibe in der Sprache des Materials.
-Antworte ausschließlich mit JSON: {"summary":[{"title":"Kernthema","points":["Kernaussage","..."]}],"questions":[{"type":"single","topic":"...","q":["..."],"correct":["..."],"wrong":["..."],"explain":"...","source":"..."}]}
+Schritt 3: Sammle die prüfungsrelevanten Fachbegriffe dieses Teils mit präziser Definition (1 bis 2 Sätze, wie man sie in einer Prüfung sagen würde), geordnet nach Themenbereich, jeweils mit 4 plausiblen, aber falschen Definitionen (Verwechslungen mit verwandten Begriffen). Bereits vorhandene Begriffe nicht wiederholen: ${defCards(setId).map(c=>c.term).join(' | ')||'keine'}
+Antworte ausschließlich mit JSON: {"summary":[{"title":"Kernthema","points":["Kernaussage","..."]}],"definitions":[{"topic":"Themenbereich","term":"Begriff","def":"Definition","wrong":["..."]}],"questions":[{"type":"single","topic":"...","q":["..."],"correct":["..."],"wrong":["..."],"explain":"...","source":"..."}]}
 
 Lernmaterial (Teil ${i+1} von ${parts.length}):
 <<<
@@ -432,7 +456,7 @@ ${parts[i]}
       try{
         const res=await aiJSON(prompt,null,m=>{gen[setId].label=m;render()});gen[setId].label='Die KI liest deinen Text und erstellt Zusammenfassung und Fragen';
         const sum=Array.isArray(res.summary)?res.summary.filter(x=>x&&x.title).map(x=>({title:String(x.title),points:uniq([].concat(x.points||[]))})):[];
-        const cards=(Array.isArray(res.questions)?res.questions:[]).map(o=>cleanAI(o,setId)).filter(Boolean);
+        const cards=[...(Array.isArray(res.questions)?res.questions:[]).map(o=>cleanAI(o,setId)),...(Array.isArray(res.definitions)?res.definitions:[]).map(o=>cleanDef(o,setId))].filter(Boolean);
         const s0=S.sets[setId];
         putMany([{...s0,summary:[...(fresh&&i===0?[]:(s0.summary||[])),...sum]},...cards]);made+=cards.length;break;
       }catch(e){
@@ -444,7 +468,7 @@ ${parts[i]}
     gen[setId].done++;render();
   }
   delete gen[setId];render();
-  toast(err?(made?`${made} Fragen erstellt. Hinweis: ${err}`:err):`${made} Fragen und eine Zusammenfassung erstellt.`);
+  toast(err?(made?`${made} Fragen und Definitionen erstellt. Hinweis: ${err}`:err):`${made} Fragen und Definitionen sowie eine Zusammenfassung erstellt.`);
 }
 async function aiVary(setId){
   const cs=setCards(setId).filter(c=>c.q&&c.correct);if(!cs.length){toast('Keine Multiple-Choice-Fragen zum Umformulieren.');return}
@@ -504,7 +528,7 @@ try{cur=localStorage.getItem(LK+'.cur')}catch(e){}
 function newDraft(){return{q:'',correct:[],wrong:[],marks:[]}}
 const setCards=id=>Object.values(S.cards).filter(c=>c.setId===id);
 function mastery(cs){if(!cs.length)return 0;return Math.round(cs.reduce((a,c)=>a+((c.box||1)-1),0)/(cs.length*4)*100)}
-function select(id){cur=id;quiz=null;delArm=false;editText=false;draft=newDraft();try{localStorage.setItem(LK+'.cur',id)}catch(e){}render()}
+function select(id){view='set';drill=null;exam&&!exam.done&&clearInterval(exTimer);exam=null;cur=id;quiz=null;delArm=false;editText=false;draft=newDraft();try{localStorage.setItem(LK+'.cur',id)}catch(e){}render()}
 function runGen(id,want,text){
   const s=S.sets[id];const t=text||s.text;
   if(!t.trim()){toast('Dieses Set hat keinen Text.');return}
@@ -516,23 +540,23 @@ function runGen(id,want,text){
 /* ---------- Üben ---------- */
 const GAPQ=['Welches Wort fehlt?','Ergänze die Lücke:','Was gehört in die Lücke?','Vervollständige den Satz:'];
 const TRUEQ=['Welche Aussage stimmt laut deinem Text?','Welcher Satz ist richtig?','Was steht so in deinen Unterlagen?'];
-const QT={single:['Multiple Choice · eine Antwort richtig','mc'],multi:['Multiple Choice · mehrere Antworten richtig','mm'],gap:['Lückentext (Satz vervollständigen)',''],true:['Welche Aussage stimmt?',''],def:['Begriff & Definition','']};
-let T={single:true,multi:true,gap:true,true:true,def:true};
-try{Object.assign(T,JSON.parse(localStorage.getItem(LK+'.types')||'{}'))}catch(e){}
+const QT={single:['Multiple Choice · eine Antwort richtig','mc'],multi:['Multiple Choice · mehrere Antworten richtig','mm'],gap:['Lückentext (Satz vervollständigen)',''],true:['Welche Aussage stimmt?',''],def:['Definition (Multiple Choice)','dm']};
+let T={single:true,multi:true,gap:false,true:false,def:true};
+try{Object.assign(T,JSON.parse(localStorage.getItem(LK+'.types2')||'{}'))}catch(e){}
 function cardKinds(c){if(c.type==='cloze')return['gap','true'];if(c.type==='def')return['def'];return[c.multi&&c.correct.length>=2?'multi':'single']}
-function buildQ(card,all){
+function buildQ(card,all,TT=T){
   const set=S.sets[card.setId]||{pool:[]};
   if(card.type==='cloze'){
     const terms=card.terms.filter(t=>hasTerm(card.sent,t));if(!terms.length)return null;
     const t=pick(terms);
-    if(!T.gap&&!T.true)return null;
-    if(T.true&&(!T.gap||Math.random()<.3)){
+    if(!TT.gap&&!TT.true)return null;
+    if(TT.true&&(!TT.gap||Math.random()<.3)){
       const fakes=[];
       for(const tt of shuffle(terms)){for(const d of distractors(tt,set,card.terms,2)){const f=replaceTerm(card.sent,tt,d);if(f!==card.sent)fakes.push(f)}}
       const w=uniq(fakes).slice(0,3);
       if(w.length>=2)return{kind:'true',id:card.id,q:pick(TRUEQ),opts:shuffle([{t:card.sent,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:''};
     }
-    if(!T.gap)return null;
+    if(!TT.gap)return null;
     const w=distractors(t,set,card.sent.match(WORD)||[]);
     if(w.length<2)return null;
     const gapped=esc(replaceTerm(card.sent,t,'\u0001')).replace('\u0001','<span class="gap" aria-label="Lücke"></span>');
@@ -540,24 +564,25 @@ function buildQ(card,all){
     return{kind:'gap',id:card.id,q:pick(GAPQ),ctx:gapped,opts:shuffle([{t,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:shown};
   }
   if(card.type==='def'){
-    if(!T.def)return null;
+    if(!TT.def)return null;
     const others=all.filter(o=>o.type==='def'&&o.id!==card.id);
-    if(Math.random()<.5&&others.length>=2){
-      const w=shuffle(others).slice(0,3).map(o=>o.def);
-      return{kind:'def',id:card.id,q:pick([`Was ist ${card.term}?`,`Was trifft auf „${card.term}“ zu?`,`Welche Beschreibung passt zu „${card.term}“?`]),opts:shuffle([{t:card.def,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
+    const wd=uniq([...shuffle(card.wrong||[]),...shuffle(others).map(o=>o.def)]).filter(x=>norm(x)!==norm(card.def));
+    const fb=`<b>${esc(card.term)}:</b> ${esc(card.def)}`;
+    if(wd.length>=3&&(Math.random()<.65||others.length<2)){
+      return{kind:'def',id:card.id,q:pick([`Was beschreibt „${card.term}“ am besten?`,`Welche Definition von „${card.term}“ ist richtig?`,`Was versteht man unter „${card.term}“?`]),opts:shuffle([{t:card.def,ok:true},...wd.slice(0,3).map(x=>({t:x,ok:false}))]),chosen:null,fb};
     }
     let w=uniq([...shuffle(others).map(o=>o.term),...distractors(card.term,set,[card.term],4)]).filter(x=>norm(x)!==norm(card.term)).slice(0,3);
     if(w.length<2)return null;
-    return{kind:'def',id:card.id,q:pick(['Welcher Begriff wird hier beschrieben?','Wie heißt das?','Wozu passt diese Beschreibung?']),ctx:esc(card.def),opts:shuffle([{t:card.term,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
+    return{kind:'def',id:card.id,q:pick(['Welcher Begriff wird hier beschrieben?','Zu welchem Begriff passt diese Definition?']),ctx:esc(card.def),opts:shuffle([{t:card.term,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb};
   }
   const src=card.source?`<q style="display:block;color:var(--mute);font-style:italic;margin-top:6px">${esc(card.source)}</q>`:'';
   if(card.multi&&card.correct.length>=2){
-    if(!T.multi)return null;
+    if(!TT.multi)return null;
     const k=Math.min(card.correct.length,2+Math.floor(Math.random()*2)),total=Math.max(4,k+2);
     const cs=shuffle(card.correct).slice(0,k),ws=shuffle(card.wrong).slice(0,total-k);
     return{kind:'multi',id:card.id,q:pick(card.q),multi:true,sel:[],opts:shuffle([...cs.map(t=>({t,ok:true})),...ws.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')+src};
   }
-  if(!T.single)return null;
+  if(!TT.single)return null;
   const c=pick(card.correct);
   let w=shuffle(card.wrong.filter(x=>norm(x)!==norm(c))).slice(0,3);
   if(w.length<3){const extra=shuffle(all.filter(o=>o.id!==card.id&&o.correct).map(o=>o.correct[0]).filter(x=>!w.includes(x)&&!card.correct.some(y=>norm(y)===norm(x))));w=w.concat(extra.slice(0,3-w.length))}
@@ -595,8 +620,9 @@ function next(){quiz.i++;render();if(quiz&&quiz.i<quiz.items.length)setTimeout((
 function render(){
   const sets=Object.values(S.sets).sort((a,b)=>b.created-a.created);
   if(cur&&!S.sets[cur])cur=null;
-  $('#side').innerHTML='<h3>Lernsets</h3>'+(sets.length?sets.map(s=>{const cs=setCards(s.id);return`<button class="si${s.id===cur?' on':''}" data-set="${esc(s.id)}">${esc(s.title)}<small>${cs.length} Fragen · ${mastery(cs)} % sicher</small></button>`}).join(''):'<p class="hint" style="margin:0 8px">Noch keine Lernsets.</p>');
+  $('#side').innerHTML=`<button class="si exm${view==='exam'?' on':''}" data-act="exam">Prüfung<small>über mehrere Lernsets</small></button><h3>Lernsets</h3>`+(sets.length?sets.map(s=>{const cs=setCards(s.id);return`<button class="si${s.id===cur&&view!=='exam'?' on':''}" data-set="${esc(s.id)}">${esc(s.title)}<small>${cs.length} Fragen · ${mastery(cs)} % sicher</small></button>`}).join(''):'<p class="hint" style="margin:0 8px">Noch keine Lernsets.</p>');
   const m=$('#main');
+  if(view==='exam'){m.innerHTML=examView();return}
   if(!cur){m.innerHTML=emptyView();return}
   const s=S.sets[cur],cs=setCards(cur);
   const due=cs.filter(c=>(c.box||1)<=2).length;
@@ -607,6 +633,7 @@ function render(){
     <div class="tabs" role="tablist">
       <button data-tab="sum" class="${tab==='sum'?'on':''}">Zusammenfassung</button>
       <button data-tab="practice" class="${tab==='practice'?'on':''}">Üben</button>
+      <button data-tab="defs" class="${tab==='defs'?'on':''}">Definitionen (${cs.filter(c=>c.type==='def').length})</button>
       <button data-tab="cards" class="${tab==='cards'?'on':''}">Fragen (${cs.length})</button>
       <button data-tab="mark" class="${tab==='mark'?'on':''}">Text &amp; markieren</button>
     </div><div id="panel"></div>`;
@@ -614,11 +641,12 @@ function render(){
   if(tab==='practice')p.innerHTML=practiceView(cs);
   else if(tab==='cards')p.innerHTML=cardsView(cs);
   else if(tab==='sum')p.innerHTML=sumView(s);
+  else if(tab==='defs')p.innerHTML=defsView(s);
   else{p.innerHTML=markView(s);paintMarks()}
   if(tab==='cards'){const f=$('#flt');if(f&&render.flt){f.value=render.flt;filterCards()}}
 }
 function emptyView(){return`<div class="empty"><h2>Aus deinen Unterlagen wird ein Quiz.</h2>
-  <p>Importiere Text, PDF oder Word. Das Programm macht daraus Multiple-Choice-Fragen, die bei jeder Runde anders aussehen: andere Lücke, andere falsche Antworten, andere Reihenfolge. Alles läuft in deinem Browser, ohne Konto und ohne Internet-Dienst.</p>
+  <p>Importiere Text, PDF oder Word. Mit KI entstehen daraus eine Zusammenfassung, Definitionen nach Themenbereichen und Multiple-Choice-Fragen, die bei jeder Runde anders aussehen. Über „Prüfung“ testest du dich über mehrere Lernsets hinweg und bekommst eine Note.</p>
   <div class="steps"><div><b>1. Importieren</b><br><span class="hint">Text einfügen oder Datei hochladen.</span></div><div><b>2. Fragen erzeugen</b><br><span class="hint">Automatisch, oder selbst im Text markieren.</span></div><div><b>3. Üben</b><br><span class="hint">Sofort sehen, was richtig und falsch ist.</span></div></div>
   <div class="row"><button class="pri" data-act="import">Unterlagen importieren</button><button class="ghost" data-act="demo">Beispiel ausprobieren</button></div>
   <p class="warn">Deine Daten bleiben in diesem Browser. Über „Backup“ oben kannst du sie sichern oder auf ein anderes Gerät mitnehmen.</p></div>`}
@@ -626,7 +654,7 @@ function practiceView(cs){
   if(!cs.length)return`<div class="quiz"><h3>Noch keine Fragen</h3><p class="hint">Lass das Programm Fragen aus dem Text erzeugen, oder markiere sie selbst im Tab „Text &amp; markieren“.</p>
     <div class="row"><button class="pri" data-act="gen">Fragen erzeugen</button><button class="ghost" data-tab="mark">Selbst markieren</button></div></div>`;
   if(!quiz)return`<div class="quiz"><h3 style="font-size:26px;margin-bottom:6px">Neue Runde</h3>
-    <p class="hint">Jede Runde wählt andere Lücken, Fragetypen und falsche Antworten. Richtig beantwortete Fragen kommen seltener, Fehler öfter.</p>
+    <p class="hint">Jede Runde wählt andere Formulierungen, falsche Antworten und Reihenfolgen. Richtig beantwortete Fragen kommen seltener, Fehler öfter.</p>
     <label class="lbl">Fragen pro Runde</label><div class="row">${[5,10,20,0].map(n=>`<button class="${cfg.n===n?'pri':'ghost'}" data-n="${n}">${n||'Alle'}</button>`).join('')}</div>
     <label class="lbl">Fragetypen</label><div class="row">${(()=>{const have=new Set(cs.flatMap(cardKinds));return Object.entries(QT).filter(([k])=>have.has(k)).map(([k,[l]])=>`<label class="tg"><input type="checkbox" data-qt="${k}" ${T[k]?'checked':''}> ${l} <span class="hint">(${cs.filter(c=>cardKinds(c).includes(k)).length})</span></label>`).join('')})()}</div>
     <label class="lbl">Auswahl</label><div class="row">${[['weak','Schwächen zuerst'],['rand','Zufall'],['miss','Nur Fehler']].map(([k,t])=>`<button class="${cfg.mode===k?'pri':'ghost'}" data-mode="${k}">${t}</button>`).join('')}</div>
@@ -691,14 +719,205 @@ function markView(s){
 }
 const chip=(k,t,i)=>`<div class="chip"><input data-dk="${k}" data-di="${i}" value="${esc(t)}" aria-label="Antwort"><button data-rm="${k}" data-di="${i}" aria-label="Entfernen">×</button></div>`;
 
+/* ---------- Definitionen abfragen ---------- */
+let drill=null,defTopic='';
+const defCards=id=>setCards(id).filter(c=>c.type==='def');
+function topicsOf(cs){return[...new Set(cs.map(c=>c.topic||'Allgemein'))]}
+function startDrill(onlyIds){
+  let cs=defCards(cur);if(defTopic)cs=cs.filter(c=>(c.topic||'Allgemein')===defTopic);
+  if(onlyIds)cs=cs.filter(c=>onlyIds.includes(c.id));
+  else{cs=cs.map(c=>({c,s:(c.box||1)+Math.random()*1.5})).sort((a,b)=>a.s-b.s).map(x=>x.c);if(cfg.n)cs=cs.slice(0,cfg.n)}
+  if(!cs.length){toast('Keine Definitionen vorhanden.');return}
+  drill={ids:shuffle(cs.map(c=>c.id)),i:0,rev:false,ans:'',verdict:null,grading:false,res:{}};render();
+  setTimeout(()=>{const t=$('#dAns');t&&t.focus()},0);
+}
+async function revealDrill(){
+  if(!drill||drill.rev)return;const t=$('#dAns');drill.ans=t?t.value.trim():'';drill.rev=true;drill.verdict=null;render();
+  if(drill.ans&&aiCfg()){
+    const c=S.cards[drill.ids[drill.i]];drill.grading=true;render();
+    try{const r=await aiJSON(`Du bist ein fairer Prüfer. Bewerte die Antwort eines Lernenden.
+Frage: Was versteht man unter „${c.term}“${c.topic?` (Themenbereich: ${c.topic})`:''}?
+Musterlösung: ${c.def}
+Antwort des Lernenden: ${drill.ans}
+Bewerte den Inhalt, nicht die Formulierung. "richtig" = Kern vollständig und korrekt, "teilweise" = Richtung stimmt, aber Wesentliches fehlt oder ist ungenau, "falsch" = inhaltlich falsch oder am Thema vorbei.
+Antworte ausschließlich mit JSON: {"bewertung":"richtig|teilweise|falsch","feedback":"1 bis 2 Sätze auf Deutsch: was gut war und was fehlt"}`);
+      const b=String(r.bewertung||'').toLowerCase();drill.verdict={b:['richtig','teilweise','falsch'].includes(b)?b:'teilweise',f:String(r.feedback||'')};
+    }catch(e){drill.verdict={b:'',f:'KI-Bewertung nicht möglich: '+e.message}}
+    drill.grading=false;render();
+  }
+}
+function gradeDrill(g){
+  if(!drill||!drill.rev)return;const c=S.cards[drill.ids[drill.i]];
+  if(c)put({...c,seen:(c.seen||0)+1,right:(c.right||0)+(g==='y'?1:0),miss:(c.miss||0)+(g==='n'?1:0),box:g==='y'?Math.min(5,(c.box||1)+1):g==='n'?1:(c.box||1),last:Date.now()});
+  drill.res[drill.ids[drill.i]]=g;drill.i++;drill.rev=false;drill.ans='';drill.verdict=null;render();
+  setTimeout(()=>{const t=$('#dAns');t&&t.focus()},0);
+}
+async function aiDefs(setId){
+  const set=S.sets[setId];if(!aiCfg()||!set.text.trim())return;
+  const parts=chunks(set.text);gen[setId]={done:0,total:parts.length,label:'Die KI sammelt Definitionen'};render();let made=0,err='';
+  for(let i=0;i<parts.length;i++){
+    const have=defCards(setId).map(c=>c.term).join(' | ')||'keine';
+    try{const res=await aiJSON(defPrompt(parts[i],have,i,parts.length),null,m=>{gen[setId].label=m;render()});
+      const ds=(Array.isArray(res.definitions)?res.definitions:Array.isArray(res)?res:[]).map(o=>cleanDef(o,setId)).filter(Boolean);
+      putMany(ds);made+=ds.length;
+    }catch(e){err=e.message;break}
+    gen[setId].done++;render();
+  }
+  delete gen[setId];render();toast(err?(made?`${made} Definitionen erstellt. Hinweis: ${err}`:err):`${made} Definitionen erstellt.`);
+}
+function defPrompt(text,have,i,n){return`Du bist ein erfahrener Dozent. Sammle aus dem Lernmaterial die prüfungsrelevanten Fachbegriffe und Konzepte mit ihren Definitionen, geordnet nach Themenbereichen.
+- Nur Begriffe, die im Material erklärt oder klar verwendet werden und die man für eine Prüfung können muss (keine Allerweltswörter).
+- "topic": Themenbereich (kurz, z. B. Kapitel- oder Oberthema; gleiche Bereiche gleich benennen)
+- "term": der Begriff
+- "def": präzise Definition in 1 bis 2 Sätzen, so wie man sie in einer Prüfung sagen würde (eigene Worte, fachlich korrekt, gemäß Material)
+- "wrong": 4 plausible, aber falsche Definitionen (Verwechslungen mit verwandten Begriffen, Übertreibungen, vertauschte Ursache/Wirkung), ähnlich lang
+- Bereits vorhanden, nicht wiederholen: ${have}
+Schreibe in der Sprache des Materials. Antworte ausschließlich mit JSON: {"definitions":[{"topic":"...","term":"...","def":"...","wrong":["..."]}]}
+
+Lernmaterial (Teil ${i+1} von ${n}):
+<<<
+${text}
+>>>`}
+function cleanDef(o,setId){
+  if(!o||!o.term||!o.def)return null;
+  const w=uniq([].concat(o.wrong||[])).filter(x=>norm(x)!==norm(o.def));
+  return{kind:'card',id:uid('c_'),setId,type:'def',term:String(o.term).trim(),def:String(o.def).trim(),topic:String(o.topic||'Allgemein').trim(),wrong:w.slice(0,8),origin:'ai',box:1,seen:0,right:0,miss:0,created:Date.now()};
+}
+function defsView(s){
+  const all=defCards(cur);const tops=topicsOf(all);if(defTopic&&!tops.includes(defTopic))defTopic='';
+  const busy=!!gen[cur];
+  const tools=`<div class="row" style="margin-bottom:14px">${aiCfg()?`<button class="ghost" data-act="dgen" ${busy?'disabled':''}>${all.length?'Weitere Definitionen erstellen (KI)':'Definitionen mit KI erstellen'}</button>`:''}<button class="ghost" data-act="dadd">Definition hinzufügen</button></div>`;
+  if(drill){
+    if(drill.i>=drill.ids.length){
+      const r=Object.values(drill.res),y=r.filter(x=>x==='y').length,h=r.filter(x=>x==='h').length,n=r.filter(x=>x==='n').length;
+      const miss=drill.ids.filter(id=>drill.res[id]!=='y');
+      return`<div class="quiz"><div class="big">${y}/${drill.ids.length}</div><p>gewusst · ${h} teilweise · ${n} nicht gewusst</p>
+        ${miss.length?`<ul class="miss">${miss.map(id=>{const c=S.cards[id];return c?`<li><b>${esc(c.term)}</b><span>${esc(c.def)}</span></li>`:''}).join('')}</ul>`:''}
+        <div class="row">${miss.length?'<button class="pri" data-act="dretry">Nicht gewusste wiederholen</button>':''}<button class="${miss.length?'ghost':'pri'}" data-act="dstart">Neue Runde</button><button class="ghost" data-act="dstop">Fertig</button></div></div>`;
+    }
+    const c=S.cards[drill.ids[drill.i]];if(!c){drill.i++;return defsView(s)}
+    const v=drill.verdict;
+    return`<div class="quiz"><div class="qmeta"><span><span class="qtype df">Definition abfragen</span>${drill.i+1} von ${drill.ids.length}</span><span>${esc(c.topic||'')}</span></div>
+      <div class="bar"><i style="width:${drill.i/drill.ids.length*100}%"></i></div>
+      <div class="qtext"><span>Was versteht man unter „${esc(c.term)}“?</span></div>
+      ${drill.rev?`${drill.ans?`<div class="lbl">Deine Antwort</div><div class="myans">${esc(drill.ans)}</div>`:''}
+        <div class="fb ${v&&v.b==='falsch'?'bad':''}"><h3>Musterlösung</h3><div>${esc(c.def)}</div></div>
+        ${drill.grading?'<p class="hint">KI bewertet deine Antwort …</p>':v?`<div class="verdict v-${v.b||'x'}"><b>${v.b?{richtig:'KI: Richtig',teilweise:'KI: Teilweise richtig',falsch:'KI: Falsch'}[v.b]:'Hinweis'}</b> ${esc(v.f)}</div>`:''}
+        <p class="hint" style="margin:14px 0 6px">Wie gut wusstest du es?</p>
+        <div class="row"><button class="pri" data-g="y">Gewusst (1)</button><button class="ghost" data-g="h">Teilweise (2)</button><button class="ghost" data-g="n">Nicht gewusst (3)</button></div>`
+      :`<label class="lbl" for="dAns">Deine Definition ${aiCfg()?'(die KI bewertet sie danach)':'(optional, zum Vergleichen)'}</label><textarea id="dAns" rows="4" placeholder="In eigenen Worten …"></textarea>
+        <div class="row" style="margin-top:12px"><button class="pri" data-act="drev">Aufdecken <span class="hint" style="color:inherit">(Strg+Enter)</span></button><button class="ghost" data-act="dstop">Beenden</button></div>`}
+    </div>`;
+  }
+  if(!all.length)return tools+`<div class="quiz"><h3>Noch keine Definitionen</h3><p class="hint">${aiCfg()?'Lass die KI die wichtigsten Begriffe deines Textes nach Themenbereichen sammeln, oder füge selbst welche hinzu.':'Richte oben „KI einrichten“ ein, damit Definitionen automatisch aus deinem Text entstehen, oder füge selbst welche hinzu.'}</p></div>`;
+  const shown=defTopic?all.filter(c=>(c.topic||'Allgemein')===defTopic):all;
+  return tools+`<div class="quiz" style="margin-bottom:18px"><h3 style="font-size:24px;margin-bottom:6px">Definitionen abfragen</h3>
+    <p class="hint">Du siehst den Begriff, formulierst die Definition selbst und deckst dann die Musterlösung auf.${aiCfg()?' Wenn du etwas eintippst, bewertet die KI deine Antwort.':''}</p>
+    <label class="lbl" for="dTop">Themenbereich</label><select id="dTop" style="width:auto"><option value="">Alle Bereiche (${all.length})</option>${tops.map(t=>`<option ${t===defTopic?'selected':''} value="${esc(t)}">${esc(t)} (${all.filter(c=>(c.topic||'Allgemein')===t).length})</option>`).join('')}</select>
+    <label class="lbl">Anzahl</label><div class="row">${[5,10,20,0].map(n=>`<button class="${cfg.n===n?'pri':'ghost'}" data-n="${n}">${n||'Alle'}</button>`).join('')}</div>
+    <div class="row" style="margin-top:18px"><button class="pri" data-act="dstart" style="min-width:180px">Abfrage starten</button></div></div>
+    <div class="sum">${topicsOf(shown).map(t=>`<h3>${esc(t)}</h3><dl class="defs">${shown.filter(c=>(c.topic||'Allgemein')===t).map(c=>`<div><dt>${esc(c.term)} <span class="pips">${[1,2,3,4,5].map(n=>`<i class="${n<=(c.box||1)?'f':''}"></i>`).join('')}</span> <button class="lnk" data-edit="${esc(c.id)}">bearbeiten</button></dt><dd>${esc(c.def)}</dd></div>`).join('')}</dl>`).join('')}</div>`;
+}
+
+/* ---------- Prüfung ---------- */
+let view='set',exam=null,exArm=false,exTimer=null;
+let EX={sets:null,n:20,min:0,types:{single:true,multi:true,def:true,gap:false,true:false}};
+try{Object.assign(EX,JSON.parse(localStorage.getItem(LK+'.exam')||'{}'))}catch(e){}
+const saveEX=()=>{try{localStorage.setItem(LK+'.exam',JSON.stringify(EX))}catch(e){}};
+function exHistory(){try{return JSON.parse(localStorage.getItem(LK+'.exams')||'[]')}catch(e){return[]}}
+function gradeOf(p){return p>=92?1:p>=81?2:p>=67?3:p>=50?4:p>=30?5:6}
+const GRADE=['','sehr gut','gut','befriedigend','ausreichend','mangelhaft','ungenügend'];
+function openExam(){view='exam';exam=null;exArm=false;quiz=null;drill=null;render()}
+function exSets(){const ids=Object.keys(S.sets);return EX.sets?ids.filter(i=>EX.sets.includes(i)):ids}
+function startExam(){
+  const ids=exSets();if(!ids.length){toast('Bitte mindestens ein Lernset auswählen.');return}
+  if(!Object.values(EX.types).some(Boolean)){toast('Bitte mindestens einen Fragetyp auswählen.');return}
+  const per=ids.map(id=>{const all=setCards(id);return{id,all,cards:shuffle(all)}});
+  const total=per.reduce((a,p)=>a+p.cards.length,0);if(!total){toast('Die gewählten Lernsets haben noch keine Fragen.');return}
+  const want=EX.n||total,items=[];
+  const quota=per.map(p=>Math.max(p.cards.length?1:0,Math.round(want*p.cards.length/total)));
+  per.forEach((p,k)=>{let got=0;for(const c of p.cards){if(got>=quota[k])break;const q=buildQ(c,p.all,EX.types);if(q){q.set=p.id;items.push(q);got++}}});
+  if(items.length<want){const used=new Set(items.map(x=>x.id));for(const p of per)for(const c of p.cards){if(items.length>=want)break;if(used.has(c.id))continue;const q=buildQ(c,p.all,EX.types);if(q){q.set=p.id;items.push(q);used.add(c.id)}}}
+  if(!items.length){toast('Keine Fragen für die gewählten Fragetypen vorhanden.');return}
+  exam={items:shuffle(items).slice(0,want).map(q=>({...q,sel:[],chosen:null})),i:0,start:Date.now(),deadline:EX.min?Date.now()+EX.min*60000:0,done:false};
+  exArm=false;startTimer();render();
+}
+function startTimer(){clearInterval(exTimer);if(!exam||!exam.deadline)return;exTimer=setInterval(()=>{if(!exam||exam.done){clearInterval(exTimer);return}const left=exam.deadline-Date.now();const el=$('#exClock');
+  if(left<=0){clearInterval(exTimer);submitExam(true);return}if(el){el.textContent=fmtT(left);el.classList.toggle('low',left<60000)}},1000)}
+const fmtT=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+function exAnswer(k){const it=exam.items[exam.i];if(exam.done)return;if(it.multi){const i=it.sel.indexOf(k);if(i<0)it.sel.push(k);else it.sel.splice(i,1)}else it.chosen=it.chosen===k?null:k;exArm=false;render()}
+const answered=it=>it.multi?it.sel.length>0:it.chosen!==null;
+function scoreItem(it){
+  if(it.multi){const nc=it.opts.filter(o=>o.ok).length;let r=0,w=0;it.sel.forEach(k=>it.opts[k].ok?r++:w++);return Math.max(0,Math.min(1,(r-w)/nc))}
+  return it.chosen!==null&&it.opts[it.chosen].ok?1:0;
+}
+function submitExam(auto){
+  if(!exam||exam.done)return;
+  exam.done=true;clearInterval(exTimer);exam.end=Date.now();
+  let pts=0;const now=Date.now(),upd=[];
+  for(const it of exam.items){it.pts=scoreItem(it);pts+=it.pts;const c=S.cards[it.id];
+    if(c)upd.push({...c,seen:(c.seen||0)+1,right:(c.right||0)+(it.pts===1?1:0),miss:(c.miss||0)+(it.pts===1?0:1),box:it.pts===1?Math.min(5,(c.box||1)+1):1,last:now})}
+  putMany(upd);
+  exam.pts=Math.round(pts*10)/10;exam.max=exam.items.length;exam.pct=Math.round(pts/exam.max*1000)/10;exam.grade=gradeOf(exam.pct);
+  const h=exHistory();h.unshift({date:now,sets:[...new Set(exam.items.map(i=>i.set))].map(id=>S.sets[id]?S.sets[id].title:'?'),pts:exam.pts,max:exam.max,pct:exam.pct,grade:exam.grade,dur:exam.end-exam.start});
+  try{localStorage.setItem(LK+'.exams',JSON.stringify(h.slice(0,50)))}catch(e){}
+  if(auto)toast('Zeit abgelaufen – die Prüfung wurde abgegeben.');
+  window.scrollTo(0,0);render();
+}
+function examView(){
+  const sets=Object.values(S.sets).sort((a,b)=>b.created-a.created);
+  if(!exam){
+    const sel=new Set(exSets());const h=exHistory();
+    const cnt=sets.filter(s=>sel.has(s.id)).reduce((a,s)=>a+setCards(s.id).length,0);
+    return`<div class="sethead"><h2>Prüfung</h2></div><p class="stats">Fragen aus mehreren Lernsets, ohne Hilfe während der Prüfung. Am Ende gibt es Punkte, Prozent und eine Note.</p>
+    <div class="quiz">
+      <label class="lbl">Lernsets</label>${sets.length?`<div class="row">${sets.map(s=>`<label class="tg"><input type="checkbox" data-exs="${esc(s.id)}" ${sel.has(s.id)?'checked':''}> ${esc(s.title)} <span class="hint">(${setCards(s.id).length})</span></label>`).join('')}</div>
+      <div class="row" style="margin-top:6px"><button class="lnk" data-act="exall">alle</button><button class="lnk" data-act="exnone">keine</button></div>`:'<p class="hint">Noch keine Lernsets.</p>'}
+      <label class="lbl">Fragetypen</label><div class="row">${Object.entries(QT).map(([k,[l]])=>`<label class="tg"><input type="checkbox" data-ext="${k}" ${EX.types[k]?'checked':''}> ${l}</label>`).join('')}</div>
+      <label class="lbl">Anzahl Fragen</label><div class="row">${[10,20,30,50,0].map(n=>`<button class="${EX.n===n?'pri':'ghost'}" data-exn="${n}">${n||'Alle'}</button>`).join('')}</div>
+      <label class="lbl">Zeitlimit</label><div class="row">${[0,15,30,45,60,90].map(n=>`<button class="${EX.min===n?'pri':'ghost'}" data-exm="${n}">${n?n+' min':'ohne'}</button>`).join('')}</div>
+      <p class="hint" style="margin-top:14px">${cnt} Fragen in der Auswahl. Bewertung: Mehrfachauswahl gibt Teilpunkte (falsch angekreuzte ziehen ab), Note nach IHK-Schlüssel, bestanden ab 50 %.</p>
+      <div class="row" style="margin-top:10px"><button class="pri" data-act="exstart" style="min-width:200px">Prüfung starten</button></div>
+    </div>
+    ${h.length?`<h3 style="margin:28px 0 10px;font-size:22px">Bisherige Prüfungen</h3><div class="scroll"><table class="hist"><thead><tr><th>Datum</th><th>Lernsets</th><th>Punkte</th><th>Ergebnis</th><th>Note</th></tr></thead><tbody>${h.map(x=>`<tr><td>${new Date(x.date).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(x.sets.join(', '))}</td><td class="num">${x.pts}/${x.max}</td><td class="num">${x.pct} %</td><td class="num"><b>${x.grade}</b></td></tr>`).join('')}</tbody></table></div>`:''}`;
+  }
+  if(exam.done){
+    const bySet={};for(const it of exam.items){const b=bySet[it.set]=bySet[it.set]||{p:0,m:0};b.p+=it.pts;b.m++}
+    const pass=exam.pct>=50;
+    return`<div class="sethead"><h2>Prüfungsergebnis</h2></div>
+    <div class="result ${pass?'pass':'fail'}"><div><div class="big">${exam.grade}</div><div>${GRADE[exam.grade]}</div></div>
+      <div><b style="font-size:22px">${pass?'Bestanden':'Nicht bestanden'}</b><br>${exam.pts} von ${exam.max} Punkten · ${exam.pct} %<br><span class="hint">Dauer ${fmtT(exam.end-exam.start)} min</span></div></div>
+    <h3 style="margin:22px 0 8px;font-size:20px">Nach Lernset</h3>
+    ${Object.entries(bySet).map(([id,b])=>{const p=Math.round(b.p/b.m*100);return`<div class="srow"><span>${esc(S.sets[id]?S.sets[id].title:'?')}</span><span class="sbar"><i style="width:${p}%"></i></span><span class="num">${p} %</span></div>`}).join('')}
+    <h3 style="margin:26px 0 8px;font-size:20px">Alle Fragen</h3>
+    <ol class="review">${exam.items.map(it=>{const cl=it.pts===1?'ok':it.pts>0?'part':'no';
+      return`<li class="${cl}"><div class="rq"><span class="qtype ${QT[it.kind]?QT[it.kind][1]:''}">${QT[it.kind]?QT[it.kind][0]:''}</span> <b>${esc(it.q)}</b> <span class="hint">${Math.round(it.pts*10)/10} P.</span></div>${it.ctx?`<div class="q-ctx" style="margin:6px 0">${it.ctx}</div>`:''}
+      <ul>${it.opts.map((o,k)=>{const pk=it.multi?it.sel.includes(k):it.chosen===k;return`<li class="${o.ok?'r':''} ${pk?'p':''}">${pk?'☑':'☐'} ${esc(o.t)}${o.ok?' <span class="hint">(richtig)</span>':''}</li>`}).join('')}</ul>${it.fb?`<div class="hint">${it.fb}</div>`:''}</li>`}).join('')}</ol>
+    <div class="row" style="margin-top:18px"><button class="pri" data-act="exagain">Neue Prüfung</button><button class="ghost" data-act="exclose">Zur Übersicht</button></div>`;
+  }
+  const it=exam.items[exam.i],n=exam.items.length,open=exam.items.filter(x=>!answered(x)).length;
+  return`<div class="exbar"><b>Prüfung</b><span>Frage ${exam.i+1} von ${n}</span>${exam.deadline?`<span class="clock" id="exClock">${fmtT(exam.deadline-Date.now())}</span>`:''}<span class="sp"></span><button class="${exArm?'pri':'ghost'}" data-act="exsubmit">${exArm?(open?`Wirklich abgeben? ${open} offen`:'Wirklich abgeben?'):'Abgeben'}</button></div>
+  <div class="exnav">${exam.items.map((x,k)=>`<button class="${k===exam.i?'cur':''} ${answered(x)?'done':''}" data-go="${k}" aria-label="Frage ${k+1}">${k+1}</button>`).join('')}</div>
+  <div class="quiz"><div class="qmeta"><span>${QT[it.kind]?`<span class="qtype ${QT[it.kind][1]}">${QT[it.kind][0]}</span>`:''}</span><span>${esc(S.sets[it.set]?S.sets[it.set].title:'')}</span></div>
+    <div class="qtext"><span>${esc(it.q)}</span></div>${it.multi?'<p class="hint" style="margin:-10px 0 16px">Mehrere Antworten können richtig sein.</p>':''}
+    ${it.ctx?`<div class="q-ctx">${it.ctx}</div>`:''}
+    <div class="opts">${it.opts.map((o,k)=>{const pk=it.multi?it.sel.includes(k):it.chosen===k;return`<button class="opt ${pk?'pick':''}" data-ans="${k}"><kbd>${k+1}</kbd><span>${esc(o.t)}</span></button>`}).join('')}</div>
+    <div class="row" style="margin-top:18px;justify-content:space-between"><button class="ghost" data-act="exprev" ${exam.i?'':'disabled'}>Zurück</button><button class="pri" data-act="exnext">${exam.i+1<n?'Weiter':'Zur Abgabe'}</button></div>
+  </div>`;
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t||t.closest('dialog'))return;
   if(t.dataset.set)return select(t.dataset.set);
-  if(t.dataset.tab){tab=t.dataset.tab;delArm=false;return render()}
+  if(t.dataset.tab){tab=t.dataset.tab;delArm=false;drill=null;return render()}
   if(t.dataset.n!==undefined){cfg.n=+t.dataset.n;return render()}
   if(t.dataset.mode){cfg.mode=t.dataset.mode;return render()}
-  if(t.dataset.ans!==undefined)return answer(+t.dataset.ans);
+  if(t.dataset.ans!==undefined)return view==='exam'?exAnswer(+t.dataset.ans):answer(+t.dataset.ans);
+  if(t.dataset.g)return gradeDrill(t.dataset.g);
+  if(t.dataset.go!==undefined){exam.i=+t.dataset.go;exArm=false;return render()}
+  if(t.dataset.exn!==undefined){EX.n=+t.dataset.exn;saveEX();return render()}
+  if(t.dataset.exm!==undefined){EX.min=+t.dataset.exm;saveEX();return render()}
   if(t.dataset.edit)return openEditor(S.cards[t.dataset.edit]);
   if(t.dataset.rm){syncDraft();draft[t.dataset.rm].splice(+t.dataset.di,1);return render()}
   if(t.id==='delSet'){if(!delArm){delArm=true;return render()}const s=S.sets[cur];setCards(cur).forEach(c=>delete S.cards[c.id]);del(s);cur=null;delArm=false;quiz=null;render();toast('Lernset gelöscht.');return}
@@ -713,13 +932,38 @@ document.addEventListener('click',e=>{
    addr:()=>{syncDraft();draft.correct.push('');render();focusLast('correct')},
    addf:()=>{syncDraft();draft.wrong.push('');render();focusLast('wrong')},
    clr:()=>{draft=newDraft();render()},
-   savedraft:saveDraft})[a]?.();
+   savedraft:saveDraft,
+   dstart:()=>startDrill(),drev:revealDrill,dstop:()=>{drill=null;render()},dretry:()=>startDrill(drill.ids.filter(id=>drill.res[id]!=='y')),
+   dgen:()=>aiDefs(cur),dadd:()=>openEditor(null,'def'),
+   exam:openExam,exstart:startExam,exprev:()=>{if(exam.i>0){exam.i--;exArm=false;render()}},
+   exnext:()=>{if(exam.i<exam.items.length-1){exam.i++;exArm=false}else exArm=true;render()},
+   exsubmit:()=>{if(!exArm){exArm=true;render()}else submitExam(false)},
+   exagain:()=>{exam=null;render()},exclose:()=>{exam=null;view='set';render()},
+   exall:()=>{EX.sets=null;saveEX();render()},exnone:()=>{EX.sets=[];saveEX();render()}})[a]?.();
 });
 $('#main').addEventListener('input',e=>{if(e.target.id==='flt')filterCards()});
-$('#main').addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.qt;if(!k)return;T[k]=e.target.checked;try{localStorage.setItem(LK+'.types',JSON.stringify(T))}catch(x){}});
+$('#main').addEventListener('change',e=>{const d=e.target.dataset||{};
+  if(e.target.id==='dTop'){defTopic=e.target.value;return render()}
+  if(d.exs){const ids=new Set(exSets());e.target.checked?ids.add(d.exs):ids.delete(d.exs);EX.sets=[...ids];saveEX();return render()}
+  if(d.ext){EX.types[d.ext]=e.target.checked;saveEX();return}
+  const k=d.qt;if(!k)return;T[k]=e.target.checked;try{localStorage.setItem(LK+'.types2',JSON.stringify(T))}catch(x){}});
 $('#newBtn').onclick=openImport;
+$('#exBtn').onclick=openExam;
 function focusLast(k){const els=document.querySelectorAll(`[data-dk="${k}"]`);els.length&&els[els.length-1].focus()}
 document.addEventListener('keydown',e=>{
+  if(document.querySelector('dialog[open]'))return;
+  if(view==='exam'&&exam&&!exam.done&&!e.target.matches('input,textarea,select')){
+    const it=exam.items[exam.i];
+    if(/^[1-9]$/.test(e.key)&&+e.key<=it.opts.length){exAnswer(+e.key-1);e.preventDefault()}
+    else if(e.key==='ArrowRight'&&exam.i<exam.items.length-1){exam.i++;render()}
+    else if(e.key==='ArrowLeft'&&exam.i>0){exam.i--;render()}
+    return;
+  }
+  if(drill&&tab==='defs'&&view!=='exam'){
+    if(!drill.rev&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)){revealDrill();e.preventDefault();return}
+    if(drill.rev&&!e.target.matches('input,textarea,select')){const g={'1':'y','2':'h','3':'n'}[e.key];if(g){gradeDrill(g);e.preventDefault()}}
+    return;
+  }
   if(!quiz||tab!=='practice'||e.target.matches('input,textarea,select')||document.querySelector('dialog[open]'))return;
   const it=quiz.items[quiz.i];if(!it)return;
   if(/^[1-9]$/.test(e.key)&&it.chosen===null&&+e.key<=it.opts.length){answer(+e.key-1);e.preventDefault()}
@@ -786,20 +1030,20 @@ function saveDraft(){
 }
 
 /* ---------- editor ---------- */
-function openEditor(c){
-  editing=c;const type=c?(c.type||'mc'):'mc';
-  $('#edH').textContent=c?'Frage bearbeiten':'Neue Frage';
+function openEditor(c,newType){
+  editing=c;const type=c?(c.type||'mc'):(newType||'mc');openEditor.type=type;
+  $('#edH').textContent=c?(type==='def'?'Definition bearbeiten':'Frage bearbeiten'):(type==='def'?'Neue Definition':'Neue Frage');
   $('#edMc').hidden=type!=='mc';$('#edCl').hidden=type!=='cloze';$('#edDf').hidden=type!=='def';
   if(type==='mc'){$('#edQ').value=c?c.q.join('\n'):'';$('#edC').value=c?c.correct.join('\n'):'';$('#edW').value=c?c.wrong.join('\n'):'';$('#edX').value=c?c.explain||'':''}
   if(type==='cloze'){$('#edS').value=c.sent;$('#edT').value=c.terms.join('\n')}
-  if(type==='def'){$('#edDt').value=c.term;$('#edDd').value=c.def}
+  if(type==='def'){$('#edDt').value=c?c.term:'';$('#edDd').value=c?c.def:'';$('#edDp').value=c?c.topic||'':(defTopic||'');$('#edDw').value=c?(c.wrong||[]).join('\n'):''}
   $('#edDel').hidden=!c;$('#edDel').textContent='Löschen';$('#ed').showModal();
 }
 $('#edCancel').onclick=()=>$('#ed').close();
 $('#edDel').onclick=()=>{const b=$('#edDel');if(b.textContent==='Löschen'){b.textContent='Wirklich löschen?';return}del(editing);$('#ed').close();render()};
 $('#edOk').onclick=()=>{
-  const type=editing?(editing.type||'mc'):'mc';
-  const base0=editing||{kind:'card',id:uid('c_'),setId:cur,type:'mc',origin:'manual',box:1,seen:0,right:0,miss:0,created:Date.now()};
+  const type=editing?(editing.type||'mc'):(openEditor.type||'mc');
+  const base0=editing||{kind:'card',id:uid('c_'),setId:cur,type,origin:'manual',box:1,seen:0,right:0,miss:0,created:Date.now()};
   if(type==='mc'){
     const q=lines($('#edQ').value),c=lines($('#edC').value),w=lines($('#edW').value).filter(x=>!c.some(y=>norm(y)===norm(x)));
     if(!q.length||!c.length){toast('Frage und richtige Antwort nötig.');return}
@@ -810,7 +1054,7 @@ $('#edOk').onclick=()=>{
     put({...base0,sent:s,terms:t});
   }else{
     const t=$('#edDt').value.trim(),d=$('#edDd').value.trim();if(!t||!d){toast('Begriff und Erklärung nötig.');return}
-    put({...base0,term:t,def:d});
+    put({...base0,term:t,def:d,topic:$('#edDp').value.trim()||'Allgemein',wrong:lines($('#edDw').value).filter(x=>norm(x)!==norm(d))});
   }
   $('#ed').close();render();
 };
@@ -901,12 +1145,13 @@ $('#bkBtn').onclick=()=>{$('#bkInfo').textContent=`${Object.keys(S.sets).length}
 $('#bkClose').onclick=()=>$('#bk').close();
 $('#bkOut').onclick=()=>{
   const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  const blob=new Blob([JSON.stringify({app:'lernkasten',v:1,...S})],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({app:'lernkasten',v:1,...S,exams:exHistory()})],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`lernkasten-backup-${day}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 $('#bkIn').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const v=JSON.parse(await f.text());if(!v||v.app!=='lernkasten')throw 0;
+    if(Array.isArray(v.exams)){const h=exHistory(),seen=new Set(h.map(x=>x.date));try{localStorage.setItem(LK+'.exams',JSON.stringify([...h,...v.exams.filter(x=>!seen.has(x.date))].sort((a,b)=>b.date-a.date).slice(0,50)))}catch(e){}}
     let n=0;for(const o of [...Object.values(v.sets||{}),...Object.values(v.cards||{})]){const ex=(o.kind==='set'?S.sets:S.cards)[o.id];if(!ex||(o.updated||0)>(ex.updated||0)){(o.kind==='set'?S.sets:S.cards)[o.id]=o;n++}}
     saveLocal();$('#bkInfo').textContent=`Backup geladen: ${n} Einträge übernommen.`;if(!cur)cur=Object.keys(S.sets)[0]||null;render();
   }catch(err){$('#bkInfo').textContent='Diese Datei ist kein Lernkasten-Backup.'}
