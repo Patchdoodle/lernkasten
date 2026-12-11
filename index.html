@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lernkasten</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, konzentriert, ein Werkzeug zum täglichen Lernen
+   IDEA: ein Lernheft mit Textmarker: gelb = Frage, grün = richtig, pink = falsch
+   PICTURE: die Quizkarte selbst, groß, mit Markerstrichen als Feedback
+   COLOUR and TYPE: weiß/tinte, Markergelb dominant, grün und pink als Feedback; Archivo + Figtree
+   LAYOUT: schmale Lernset-Liste links, Arbeitsfläche rechts; unter 760px gestapelt */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#131316);--ink:light-dark(#17171b,#ececf0);--mute:light-dark(#62626c,#a2a2ad);
+--line:light-dark(#e6e6ea,#2b2b31);--card:light-dark(#f6f6f4,#1c1c21);
+--hl:#ffe14d;--hlS:light-dark(#fff6c2,#4a4113);--ok:#1f9d55;--okS:light-dark(#d9f7c9,#16391f);
+--no:#e0336b;--noS:light-dark(#ffd6e3,#47182a);--mark-ink:#17171b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:1.5px solid var(--ink);background:var(--bg);border-radius:10px;padding:9px 16px;min-height:44px;font-weight:600}
+button.pri{background:var(--hl);color:var(--mark-ink);border-color:var(--hl)}
+button.ghost{border-color:var(--line)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.opt:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+input,select,textarea{background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;width:100%}
+textarea{resize:vertical}
+.top{display:flex;align-items:center;gap:14px;padding:14px max(4vw,16px);border-bottom:1.5px solid var(--line);flex-wrap:wrap}
+.top h1{font-size:24px;display:flex;align-items:center;gap:10px}
+.logo{width:28px;height:28px}
+.top .sp{flex:1}
+#sync{font-size:13px;color:var(--mute)}
+.wrap{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:calc(100vh - 74px)}
+aside{border-right:1.5px solid var(--line);padding:18px 14px}
+aside h3{font-size:13px;color:var(--mute);font-family:Figtree;font-weight:600;margin:4px 8px 10px}
+.si{display:block;width:100%;text-align:left;border:0;border-radius:10px;padding:10px 12px;margin-bottom:4px;background:none;font-weight:500}
+.si.on{background:var(--hlS)}
+.si small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+#main{padding:clamp(18px,3vw,40px) max(4vw,16px);max-width:1100px}
+.sethead{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:6px}
+.sethead h2{font-size:clamp(28px,4vw,40px);flex:1}
+.stats{color:var(--mute);margin:6px 0 18px;display:flex;gap:18px;flex-wrap:wrap}
+.stats b{color:var(--ink)}
+.tabs{display:flex;gap:6px;border-bottom:1.5px solid var(--line);margin-bottom:22px;overflow-x:auto}
+.tabs button{border:0;border-radius:10px 10px 0 0;background:none;font-weight:600;color:var(--mute);flex:none}
+.tabs button.on{color:var(--ink);box-shadow:inset 0 -4px 0 var(--hl)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.lbl{font-size:13px;color:var(--mute);font-weight:600;display:block;margin:12px 0 4px}
+/* quiz */
+.quiz{border:1.5px solid var(--line);border-radius:18px;padding:clamp(18px,3vw,34px);background:var(--card)}
+.qmeta{display:flex;justify-content:space-between;color:var(--mute);font-size:14px;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+.bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-bottom:18px}
+.bar i{display:block;height:100%;background:var(--hl);transition:width .3s}
+.qtext{font-family:Archivo;font-size:clamp(22px,2.8vw,30px);line-height:1.2;margin-bottom:22px}
+.qtext span{background:linear-gradient(transparent 55%,var(--hl) 55%);color:inherit}
+.opts{display:grid;gap:10px}
+.opt{display:flex;gap:14px;align-items:flex-start;text-align:left;width:100%;font-weight:500;border:1.5px solid var(--line);background:var(--bg);padding:14px 16px;border-radius:12px}
+.opt kbd{flex:none;width:28px;height:28px;border-radius:8px;border:1.5px solid var(--line);display:grid;place-items:center;font:600 14px Figtree}
+.opt.ok{background:var(--okS);border-color:var(--ok)}
+.opt.ok kbd{background:var(--ok);color:#fff;border-color:var(--ok)}
+.opt.no{background:var(--noS);border-color:var(--no)}
+.opt.no kbd{background:var(--no);color:#fff;border-color:var(--no)}
+.opt.dim{opacity:.55}
+.fb{margin-top:18px;padding:14px 16px;border-radius:12px;border-left:6px solid var(--ok);background:var(--bg)}
+.fb.bad{border-color:var(--no)}
+.fb h3{font-size:20px;margin-bottom:4px}
+.fb q{display:block;color:var(--mute);font-style:italic;margin-top:6px}
+.big{font-family:Archivo;font-size:clamp(48px,8vw,84px);line-height:1}
+.miss{margin:14px 0;padding:0;list-style:none}
+.miss li{padding:10px 0;border-bottom:1px solid var(--line)}
+.miss b{display:block}
+.miss .c{color:var(--ok)}
+/* cards list */
+.clist{display:grid;gap:8px}
+.ci{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;align-items:center}
+.ci .qq{font-weight:600}
+.ci .aa{color:var(--ok);font-size:15px}
+.ci .mm{font-size:13px;color:var(--mute);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pips{display:inline-flex;gap:3px}.pips i{width:10px;height:10px;border-radius:3px;background:var(--line)}.pips i.f{background:var(--ok)}
+.tag{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--hlS)}
+/* marking */
+.markgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.doc{border:1.5px solid var(--line);border-radius:14px;padding:clamp(16px,3vw,28px);max-height:75vh;overflow:auto;font-size:17px;line-height:1.7}
+.doc p{margin:0 0 1em;white-space:pre-wrap}
+mark{color:var(--mark-ink);border-radius:3px;padding:0 1px}
+mark.mq{background:var(--hl)}mark.mr{background:#b6f2a0}mark.mf{background:#ffc2d6}
+.builder{border:1.5px solid var(--line);border-radius:14px;padding:18px;position:sticky;top:16px;background:var(--card)}
+.builder h3{font-size:20px;margin-bottom:6px}
+.chip{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.chip input{padding:7px 10px}
+.chip button{min-height:36px;padding:4px 10px;border-color:var(--line)}
+.selbar{position:fixed;z-index:20;display:flex;gap:6px;padding:6px;border-radius:12px;background:var(--ink);box-shadow:0 8px 30px #0004}
+.selbar button{border:0;min-height:40px;padding:6px 12px;color:var(--mark-ink)}
+.selbar .b1{background:var(--hl)}.selbar .b2{background:#b6f2a0}.selbar .b3{background:#ffc2d6}
+.hint{color:var(--mute);font-size:14px}
+.selbar[hidden]{display:none}
+.sethead h2{flex:1 1 260px}
+/* misc */
+.gen{border:1.5px solid var(--hl);background:var(--hlS);border-radius:12px;padding:12px 16px;margin-bottom:18px}
+.empty{padding:clamp(20px,5vw,60px) 0;max-width:640px}
+.empty h2{font-size:clamp(32px,5vw,52px);margin-bottom:14px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:26px 0}
+.steps div{border-top:5px solid var(--hl);padding-top:10px}
+.steps div:nth-child(2){border-color:var(--ok)}.steps div:nth-child(3){border-color:var(--no)}
+dialog{border:0;border-radius:18px;padding:0;width:min(640px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
+dialog::backdrop{background:#0007}
+.dlg{padding:22px}
+.dlg h2{font-size:26px;margin-bottom:6px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:20px;text-align:center;margin:12px 0}
+.drop.over{border-color:var(--hl);background:var(--hlS)}
+.foot{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:900px){.markgrid{grid-template-columns:minmax(0,1fr)}.builder{position:static}}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}aside{border-right:0;border-bottom:1.5px solid var(--line);display:flex;gap:6px;overflow-x:auto;padding:10px}aside h3{display:none}.si{flex:none;width:auto;margin:0}.steps{grid-template-columns:minmax(0,1fr)}
+.selbar{left:50%!important;top:auto!important;bottom:16px;transform:translateX(-50%)}}
+.q-ctx{font-family:Figtree;font-size:clamp(18px,2.2vw,22px);line-height:1.45;font-weight:500;border-left:5px solid var(--hl);padding:4px 0 4px 16px;margin:-8px 0 22px}
+.gap{display:inline-block;min-width:5em;border-bottom:3px solid var(--ink);margin:0 2px}
+.q-ctx b{background:var(--okS);padding:0 3px;border-radius:3px}
+.warn{font-size:14px;color:var(--mute);border-top:1.5px solid var(--line);margin-top:26px;padding-top:14px}
+.selbar .b4{background:#cfe3ff}
+mark.ml{background:#cfe3ff}
+.ttag{font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><svg class="logo" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="5" width="24" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="6" y="10" width="12" height="4" rx="1" fill="#ffe14d"/><rect x="6" y="16" width="8" height="3" rx="1" fill="#1f9d55"/></svg>Lernkasten</h1>
+  <span id="sync">Gespeichert in diesem Browser</span>
+  <span class="sp"></span>
+  <button class="ghost" id="bkBtn">Backup</button>
+  <button class="pri" id="newBtn">Unterlagen importieren</button>
+</header>
+<div class="wrap">
+  <aside id="side"></aside>
+  <section id="main"></section>
+</div>
+
+<dialog id="imp"><div class="dlg">
+  <h2>Lernunterlagen importieren</h2>
+  <p class="hint">Text einfügen oder eine Datei wählen (.txt, .md, .pdf, .docx). Bei PDFs muss der Text auswählbar sein; reine Scans gehen nicht. Alles bleibt auf deinem Gerät.</p>
+  <label class="lbl" for="impTarget">Ziel</label>
+  <select id="impTarget"></select>
+  <div id="impTitleWrap"><label class="lbl" for="impTitle">Name des Lernsets</label>
+  <input id="impTitle" placeholder="z. B. Biologie Kapitel 3"></div>
+  <div class="drop" id="drop">Datei hierher ziehen oder <label style="text-decoration:underline;cursor:pointer">auswählen<input type="file" id="impFile" accept=".txt,.md,.pdf,.docx,text/plain,application/pdf" multiple hidden></label>
+    <div class="hint" id="fileInfo"></div></div>
+  <label class="lbl" for="impText">Text</label>
+  <textarea id="impText" rows="8" placeholder="Lerntext hier einfügen …"></textarea>
+  <label class="row" style="margin-top:12px"><input type="checkbox" id="impGen" checked style="width:auto"> Direkt Fragen erzeugen</label>
+  <div class="row" style="margin-top:6px"><label for="impCount" class="hint">Anzahl Fragen</label><select id="impCount" style="width:auto"><option>10</option><option selected>20</option><option>30</option><option>50</option><option value="999">So viele wie möglich</option></select></div>
+  <div class="foot"><button class="ghost" id="impCancel">Abbrechen</button><button class="pri" id="impOk">Importieren</button></div>
+</div></dialog>
+
+<dialog id="ed"><div class="dlg">
+  <h2 id="edH">Frage bearbeiten</h2>
+  <div id="edMc">
+    <p class="hint">Eine Zeile pro Eintrag. Mehrere Formulierungen und viele falsche Antworten sorgen für Abwechslung.</p>
+    <label class="lbl" for="edQ">Frage (Formulierungen)</label><textarea id="edQ" rows="3"></textarea>
+    <label class="lbl" for="edC">Richtige Antwort(en)</label><textarea id="edC" rows="2"></textarea>
+    <label class="lbl" for="edW">Falsche Antworten</label><textarea id="edW" rows="5"></textarea>
+    <label class="lbl" for="edX">Erklärung (optional)</label><textarea id="edX" rows="2"></textarea>
+  </div>
+  <div id="edCl">
+    <p class="hint">Bei jeder Runde wird eines der Lückenwörter ausgeblendet. Die falschen Antworten nimmt das Programm aus anderen Begriffen deines Textes.</p>
+    <label class="lbl" for="edS">Satz</label><textarea id="edS" rows="4"></textarea>
+    <label class="lbl" for="edT">Lückenwörter (eine Zeile pro Wort, muss genau so im Satz stehen)</label><textarea id="edT" rows="4"></textarea>
+  </div>
+  <div id="edDf">
+    <label class="lbl" for="edDt">Begriff</label><input id="edDt">
+    <label class="lbl" for="edDd">Erklärung / Definition</label><textarea id="edDd" rows="4"></textarea>
+  </div>
+  <div class="foot"><button class="ghost" id="edDel" style="margin-right:auto">Löschen</button><button class="ghost" id="edCancel">Abbrechen</button><button class="pri" id="edOk">Speichern</button></div>
+</div></dialog>
+
+<dialog id="bk"><div class="dlg">
+  <h2>Backup</h2>
+  <p>Deine Lernsets liegen nur in diesem Browser. Wenn du den Browserverlauf komplett löschst oder ein anderes Gerät nutzt, sind sie dort nicht da. Mit einem Backup kannst du sie sichern und auf anderen Geräten wieder laden.</p>
+  <div class="row" style="margin-top:14px"><button class="pri" id="bkOut">Backup herunterladen</button>
+  <label class="ghost" style="border:1.5px solid var(--line);border-radius:10px;padding:9px 16px;font-weight:600;cursor:pointer;min-height:44px;display:inline-flex;align-items:center">Backup laden<input type="file" id="bkIn" accept=".json,application/json" hidden></label></div>
+  <p class="hint" id="bkInfo"></p>
+  <div class="foot"><button class="ghost" id="bkClose">Schließen</button></div>
+</div></dialog>
+
+<div class="selbar" id="selbar" hidden>
+  <button class="b4" data-k="l">Lücke</button><button class="b1" data-k="q">Frage</button><button class="b2" data-k="r">Richtig</button><button class="b3" data-k="f">Falsch</button>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const norm=s=>String(s).toLowerCase().replace(/\s+/g,' ').trim();
+const uniq=a=>{const seen=new Set();return a.map(x=>String(x||'').trim()).filter(x=>x&&!seen.has(norm(x))&&seen.add(norm(x)))};
+const lines=s=>uniq(s.split('\n'));
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),3200)}
+
+/* ---------- storage (nur lokal) ---------- */
+const S={sets:{},cards:{}};
+const LK='lernkasten.v1';
+let saveFail=false;
+function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(S));if(saveFail){saveFail=false;$('#sync').textContent='Gespeichert in diesem Browser'}}catch(e){saveFail=true;$('#sync').textContent='Speicher voll – bitte Backup machen';toast('Speichern fehlgeschlagen: Browser-Speicher ist voll.')}}
+function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LK)||'null');if(v){S.sets=v.sets||{};S.cards=v.cards||{}}}catch(e){}}
+function put(obj){obj.updated=Date.now();(obj.kind==='set'?S.sets:S.cards)[obj.id]=obj;saveLocal()}
+function putMany(objs){for(const o of objs){o.updated=Date.now();(o.kind==='set'?S.sets:S.cards)[o.id]=o}saveLocal()}
+function del(obj){delete (obj.kind==='set'?S.sets:S.cards)[obj.id];saveLocal()}
+window.addEventListener('storage',e=>{if(e.key===LK){loadLocal();render()}});
+
+/* ---------- Fragen-Generator (läuft komplett im Browser) ---------- */
+const STOP=new Set(('der die das und oder aber den dem des ein eine einer eines einem einen ist sind war waren wird werden wurde wurden hat haben hatte hatten mit von zu zur zum im in an am auf aus bei für über unter vor nach durch gegen ohne um als auch nicht kein keine keinen sich sie er es wir ihr ich du man dass daß so wie wenn weil denn doch noch nur schon sehr mehr viel viele diese dieser dieses diesen diesem jede jeder jedes alle allem allen kann können könnte muss müssen soll sollen sollte darf also dann dort hier da bis seit sowie bzw etwa dabei damit dafür daher deshalb jedoch zwischen während wobei welche welcher welches deren dessen ihre ihren ihrem ihrer seine seinen seinem seiner beim vom ins ob oft immer meist meistens wichtig wichtige wichtigen beispiel beispielsweise insbesondere außerdem zudem andere anderen anderer weitere weiteren erste ersten zweite zwei drei eins einige mehrere wird kapitel seite abbildung tabelle the a an and or of to in on for with is are was were be been by as at from that this these those it its which who not also can may has have had into than then there their they them such each other more most some any all both').split(' '));
+function splitSentences(text){
+  const out=[];
+  for(const para of text.split(/\n\s*\n|\n(?=[-•*\d]+[.)]?\s)/)){
+    const p=para.replace(/\s*\n\s*/g,' ').replace(/\s+/g,' ').trim();if(!p)continue;
+    const parts=p.match(/[^.!?]+(?:[.!?]+(?=\s+[\p{Lu}\d"„(]|$)|$)/gu)||[p];
+    let buf='';
+    for(const s of parts){buf+=s;if(/\b(z\.\s?B|bzw|ca|usw|d\.\s?h|u\.\s?a|vgl|Nr|Abb|Dr|Prof|etc|evtl|ggf|inkl|max|min|Mio|Mrd)\.$/i.test(buf.trim())||/\b\p{L}\.$/u.test(buf.trim()))continue;out.push(buf.trim());buf=''}
+    if(buf.trim())out.push(buf.trim());
+  }
+  return out;
+}
+const WORD=/[\p{L}\p{N}](?:[\p{L}\p{N}\-.,/%]*[\p{L}\p{N}%])?/gu;
+function termKind(w,first){
+  const lw=w.toLowerCase();
+  if(STOP.has(lw))return null;
+  if(/\d/.test(w))return w.length<=14?'num':null;
+  if(w.length<3)return null;
+  if(/^[\p{Lu}\d]{2,8}$/u.test(w))return 'word';
+  if(!first&&/^\p{Lu}/u.test(w)&&w.length>=4)return 'word';
+  if(w.length>=11&&!/(en|et|te|st|em|er|es)$/.test(lw))return 'word';
+  return null;
+}
+function analyse(text){
+  const sents=splitSentences(text);
+  const freq=new Map(),form=new Map(),kind=new Map();
+  const per=sents.map(s=>{
+    const ws=[...s.matchAll(WORD)].map(m=>m[0].replace(/[.,]$/,''));
+    const ts=[];
+    ws.forEach((w,i)=>{const k=termKind(w,i===0);if(!k)return;const lw=w.toLowerCase();freq.set(lw,(freq.get(lw)||0)+1);if(!form.has(lw))form.set(lw,w);kind.set(lw,k);ts.push(w)});
+    return{s,ts:uniq(ts)};
+  });
+  const pool=[...freq.keys()].map(k=>({t:form.get(k),k:kind.get(k),f:freq.get(k)}));
+  return{per,pool,freq};
+}
+const DEF=/^(?:(?:Die|Der|Das|Ein|Eine|Unter|The|An|A)\s+)?([\p{L}\p{N}\-]+(?:\s+[\p{L}\p{N}\-]+){0,3}?)\s+(ist|sind|bezeichnet|bedeutet|beschreibt|nennt man|heißt|versteht man|is|are|means)\s+(.{12,240}?)[.!]?$/u;
+function generateLocal(setId,text,want){
+  const set=S.sets[setId];
+  const {per,pool,freq}=analyse(text);
+  const existing=new Set(setCards(setId).map(c=>norm(c.sent||c.term||'')));
+  const termScore=t=>{const lw=t.toLowerCase();const f=freq.get(lw)||1;return(/\d/.test(t)?1.6:1)+Math.log(f)+(/^\p{Lu}/u.test(t)?.5:0)+Math.min(t.length,14)/14};
+  const cands=[];
+  per.forEach((p,i)=>{
+    const s=p.s,len=s.length;
+    if(len<35||len>320||existing.has(norm(s)))return;
+    const m=s.match(DEF);
+    if(m&&m[1].split(' ').length<=4&&!STOP.has(m[1].toLowerCase())){
+      cands.push({i,score:4,card:{type:'def',term:m[1].trim(),def:cap(m[3].trim()),sent:s}});return;
+    }
+    if(!p.ts.length)return;
+    const ranked=p.ts.map(t=>({t,sc:termScore(t)})).sort((a,b)=>b.sc-a.sc);
+    let score=ranked[0].sc+(ranked[1]?ranked[1].sc*.4:0);
+    if(len>60&&len<220)score+=.8;
+    if(/^(Es|Sie|Er|Dies|Diese|Dieser|Dieses|Das|Dabei|Daher|Hier|It|They|This|These)\s/.test(s))score-=1.5;
+    cands.push({i,score,card:{type:'cloze',sent:s,terms:ranked.slice(0,4).map(x=>x.t)}});
+  });
+  // gleichmäßig über den Text verteilen: in Abschnitte teilen und je Abschnitt die besten nehmen
+  const n=Math.min(want,cands.length);if(!n)return 0;
+  const buckets=Math.max(1,Math.min(n,10)),size=Math.ceil(per.length/buckets);
+  const groups=Array.from({length:buckets},()=>[]);
+  for(const c of cands)groups[Math.min(buckets-1,Math.floor(c.i/size))].push(c);
+  groups.forEach(g=>g.sort((a,b)=>b.score-a.score));
+  const chosen=[];let r=0;
+  while(chosen.length<n&&groups.some(g=>g.length>r)){for(const g of groups){if(g[r]&&chosen.length<n)chosen.push(g[r])}r++}
+  const pl=uniq([...(set.pool||[]).map(x=>x.t),...pool.map(x=>x.t)]).slice(0,800);
+  const now=Date.now();
+  putMany([{...set,pool:pl.map(t=>({t}))},...chosen.sort((a,b)=>a.i-b.i).map((c,k)=>({kind:'card',id:uid('c_'),setId,...c.card,origin:'auto',box:1,seen:0,right:0,miss:0,created:now+k}))]);
+  return chosen.length;
+}
+
+/* ---------- Ablenker finden ---------- */
+function numVariants(t){
+  const m=t.match(/-?\d+(?:[.,]\d+)?/);if(!m)return[];
+  const raw=m[0],n=parseFloat(raw.replace(',','.')),dec=(raw.split(/[.,]/)[1]||'').length;
+  const sep=raw.includes(',')?',':'.';
+  const fmt=v=>{let s=dec?v.toFixed(dec):String(Math.round(v));return sep===','?s.replace('.',','):s};
+  const isYear=!dec&&n>=1000&&n<=2100;
+  const vs=isYear?[n-1,n+1,n-10,n+10,n-5,n+5,n-100]:[n*2,n/2,n+1,n-1,n*10,n/10,n+2,n*3].filter(v=>v>0||n<0);
+  return uniq(vs.map(v=>t.replace(raw,fmt(v)))).filter(x=>norm(x)!==norm(t));
+}
+function distractors(term,set,exclude=[],k=3){
+  const lt=term.toLowerCase(),ex=new Set(exclude.map(x=>x.toLowerCase()));
+  if(/\d/.test(term)){
+    const pl=(set.pool||[]).map(p=>p.t).filter(t=>/\d/.test(t)&&t.toLowerCase()!==lt&&!ex.has(t.toLowerCase()));
+    if(/^-?\d/.test(term)){
+      const nums=shuffle(pl.filter(t=>t.replace(/[\d.,]/g,'')===term.replace(/[\d.,]/g,'')));
+      return shuffle(uniq([...nums.slice(0,2),...shuffle(numVariants(term))])).slice(0,k);
+    }
+    const mixed=shuffle(pl.filter(t=>/\p{L}/u.test(t)));
+    return uniq([...mixed,...shuffle(numVariants(term))]).slice(0,k);
+  }
+  const capT=/^\p{Lu}/u.test(term),stem=lt.slice(0,5);
+  const c=(set.pool||[]).map(p=>p.t).filter(t=>{const l=t.toLowerCase();return!/\d/.test(t)&&l!==lt&&!ex.has(l)&&!l.startsWith(stem)&&!lt.startsWith(l.slice(0,5))});
+  const caps=s=>/^[\p{Lu}\d]{2,8}$/u.test(s),capsT=caps(term);
+  const ranked=c.map(t=>({t,d:Math.abs(t.length-term.length)/Math.max(term.length,4)+(/^\p{Lu}/u.test(t)===capT?0:1)+(caps(t)===capsT?0:1.2)+Math.random()*.9})).sort((a,b)=>a.d-b.d);
+  return shuffle(ranked.slice(0,9).map(x=>x.t)).slice(0,k);
+}
+function replaceTerm(s,t,w){const re=new RegExp('(^|[^\\p{L}\\p{N}])('+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')(?![\\p{L}\\p{N}])','u');return s.replace(re,(m,a)=>a+w)}
+function hasTerm(s,t){return replaceTerm(s,t,'\u0000')!==s}
+
+/* ---------- state ---------- */
+let cur=null,tab='practice',quiz=null,draft=newDraft(),editing=null,cfg={n:10,mode:'weak'},delArm=false,editText=false;
+try{cur=localStorage.getItem(LK+'.cur')}catch(e){}
+function newDraft(){return{q:'',correct:[],wrong:[],marks:[]}}
+const setCards=id=>Object.values(S.cards).filter(c=>c.setId===id);
+function mastery(cs){if(!cs.length)return 0;return Math.round(cs.reduce((a,c)=>a+((c.box||1)-1),0)/(cs.length*4)*100)}
+function select(id){cur=id;quiz=null;delArm=false;editText=false;draft=newDraft();try{localStorage.setItem(LK+'.cur',id)}catch(e){}render()}
+function runGen(id,want,text){
+  const s=S.sets[id];const t=text||s.text;
+  if(!t.trim()){toast('Dieses Set hat keinen Text.');return}
+  const n=generateLocal(id,t,want);
+  toast(n?`${n} neue Fragen erstellt.`:'Keine neuen Fragen gefunden – markiere selbst im Text.');render();
+}
+
+/* ---------- Üben ---------- */
+const GAPQ=['Welches Wort fehlt?','Ergänze die Lücke:','Was gehört in die Lücke?','Vervollständige den Satz:'];
+const TRUEQ=['Welche Aussage stimmt laut deinem Text?','Welcher Satz ist richtig?','Was steht so in deinen Unterlagen?'];
+function buildQ(card,all){
+  const set=S.sets[card.setId]||{pool:[]};
+  if(card.type==='cloze'){
+    const terms=card.terms.filter(t=>hasTerm(card.sent,t));if(!terms.length)return null;
+    const t=pick(terms);
+    if(Math.random()<.3){
+      const fakes=[];
+      for(const tt of shuffle(terms)){for(const d of distractors(tt,set,card.terms,2)){const f=replaceTerm(card.sent,tt,d);if(f!==card.sent)fakes.push(f)}}
+      const w=uniq(fakes).slice(0,3);
+      if(w.length>=2)return{id:card.id,q:pick(TRUEQ),opts:shuffle([{t:card.sent,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:''};
+    }
+    const w=distractors(t,set,card.sent.match(WORD)||[]);
+    if(w.length<2)return null;
+    const gapped=esc(replaceTerm(card.sent,t,'\u0001')).replace('\u0001','<span class="gap" aria-label="Lücke"></span>');
+    const shown=esc(replaceTerm(card.sent,t,'\u0001')).replace('\u0001','<b>'+esc(t)+'</b>');
+    return{id:card.id,q:pick(GAPQ),ctx:gapped,opts:shuffle([{t,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:shown};
+  }
+  if(card.type==='def'){
+    const others=all.filter(o=>o.type==='def'&&o.id!==card.id);
+    if(Math.random()<.5&&others.length>=2){
+      const w=shuffle(others).slice(0,3).map(o=>o.def);
+      return{id:card.id,q:pick([`Was ist ${card.term}?`,`Was trifft auf „${card.term}“ zu?`,`Welche Beschreibung passt zu „${card.term}“?`]),opts:shuffle([{t:card.def,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
+    }
+    let w=uniq([...shuffle(others).map(o=>o.term),...distractors(card.term,set,[card.term],4)]).filter(x=>norm(x)!==norm(card.term)).slice(0,3);
+    if(w.length<2)return null;
+    return{id:card.id,q:pick(['Welcher Begriff wird hier beschrieben?','Wie heißt das?','Wozu passt diese Beschreibung?']),ctx:esc(card.def),opts:shuffle([{t:card.term,ok:true},...w.map(x=>({t:x,ok:false}))]),chosen:null,fb:esc(card.sent||'')};
+  }
+  const c=pick(card.correct);
+  let w=shuffle(card.wrong.filter(x=>norm(x)!==norm(c))).slice(0,3);
+  if(w.length<3){const extra=shuffle(all.filter(o=>o.id!==card.id&&o.correct).map(o=>o.correct[0]).filter(x=>!w.includes(x)&&!card.correct.some(y=>norm(y)===norm(x))));w=w.concat(extra.slice(0,3-w.length))}
+  return{id:card.id,q:pick(card.q),opts:shuffle([{t:c,ok:true},...w.map(t=>({t,ok:false}))]),chosen:null,fb:esc(card.explain||'')};
+}
+function startQuiz(onlyIds){
+  const all=setCards(cur);
+  let list;
+  if(onlyIds)list=all.filter(c=>onlyIds.includes(c.id));
+  else if(cfg.mode==='miss')list=all.filter(c=>c.miss>0&&(c.box||1)<=2);
+  else if(cfg.mode==='rand')list=shuffle(all);
+  else list=all.map(c=>({c,s:(c.box||1)+(c.seen?0:-.5)+Math.random()*1.6})).sort((a,b)=>a.s-b.s).map(x=>x.c);
+  const items=[];
+  for(const c of list){if(!onlyIds&&cfg.n&&items.length>=cfg.n)break;const q=buildQ(c,all);if(q)items.push(q)}
+  if(!items.length){toast(cfg.mode==='miss'&&!onlyIds?'Keine offenen Fehler – stark!':'Noch keine passenden Fragen vorhanden.');return}
+  quiz={items:shuffle(items),i:0,score:0};render();
+}
+function answer(k){
+  const it=quiz.items[quiz.i];if(it.chosen!==null)return;
+  it.chosen=k;const ok=it.opts[k].ok;if(ok)quiz.score++;
+  const c=S.cards[it.id];
+  if(c)put({...c,seen:(c.seen||0)+1,right:(c.right||0)+(ok?1:0),miss:(c.miss||0)+(ok?0:1),box:ok?Math.min(5,(c.box||1)+1):1,last:Date.now()});
+  render();
+}
+function next(){quiz.i++;render();if(quiz&&quiz.i<quiz.items.length)setTimeout(()=>{const b=document.querySelector('.opt');b&&b.focus()},0)}
+
+/* ---------- render ---------- */
+function render(){
+  const sets=Object.values(S.sets).sort((a,b)=>b.created-a.created);
+  if(cur&&!S.sets[cur])cur=null;
+  $('#side').innerHTML='<h3>Lernsets</h3>'+(sets.length?sets.map(s=>{const cs=setCards(s.id);return`<button class="si${s.id===cur?' on':''}" data-set="${esc(s.id)}">${esc(s.title)}<small>${cs.length} Fragen · ${mastery(cs)} % sicher</small></button>`}).join(''):'<p class="hint" style="margin:0 8px">Noch keine Lernsets.</p>');
+  const m=$('#main');
+  if(!cur){m.innerHTML=emptyView();return}
+  const s=S.sets[cur],cs=setCards(cur);
+  const due=cs.filter(c=>(c.box||1)<=2).length;
+  m.innerHTML=`<div class="sethead"><h2>${esc(s.title)}</h2>
+    <button class="ghost" id="ren">Umbenennen</button><button class="ghost" id="delSet">${delArm?'Wirklich löschen?':'Löschen'}</button></div>
+    <div class="stats"><span><b>${cs.length}</b> Fragen</span><span><b>${mastery(cs)} %</b> sicher</span><span><b>${due}</b> zum Wiederholen</span></div>
+    <div class="tabs" role="tablist">
+      <button data-tab="practice" class="${tab==='practice'?'on':''}">Üben</button>
+      <button data-tab="cards" class="${tab==='cards'?'on':''}">Fragen (${cs.length})</button>
+      <button data-tab="mark" class="${tab==='mark'?'on':''}">Text &amp; markieren</button>
+    </div><div id="panel"></div>`;
+  const p=$('#panel');
+  if(tab==='practice')p.innerHTML=practiceView(cs);
+  else if(tab==='cards')p.innerHTML=cardsView(cs);
+  else{p.innerHTML=markView(s);paintMarks()}
+  if(tab==='cards'){const f=$('#flt');if(f&&render.flt){f.value=render.flt;filterCards()}}
+}
+function emptyView(){return`<div class="empty"><h2>Aus deinen Unterlagen wird ein Quiz.</h2>
+  <p>Importiere Text, PDF oder Word. Das Programm macht daraus Multiple-Choice-Fragen, die bei jeder Runde anders aussehen: andere Lücke, andere falsche Antworten, andere Reihenfolge. Alles läuft in deinem Browser, ohne Konto und ohne Internet-Dienst.</p>
+  <div class="steps"><div><b>1. Importieren</b><br><span class="hint">Text einfügen oder Datei hochladen.</span></div><div><b>2. Fragen erzeugen</b><br><span class="hint">Automatisch, oder selbst im Text markieren.</span></div><div><b>3. Üben</b><br><span class="hint">Sofort sehen, was richtig und falsch ist.</span></div></div>
+  <div class="row"><button class="pri" data-act="import">Unterlagen importieren</button><button class="ghost" data-act="demo">Beispiel ausprobieren</button></div>
+  <p class="warn">Deine Daten bleiben in diesem Browser. Über „Backup“ oben kannst du sie sichern oder auf ein anderes Gerät mitnehmen.</p></div>`}
+function practiceView(cs){
+  if(!cs.length)return`<div class="quiz"><h3>Noch keine Fragen</h3><p class="hint">Lass das Programm Fragen aus dem Text erzeugen, oder markiere sie selbst im Tab „Text &amp; markieren“.</p>
+    <div class="row"><button class="pri" data-act="gen">Fragen erzeugen</button><button class="ghost" data-tab="mark">Selbst markieren</button></div></div>`;
+  if(!quiz)return`<div class="quiz"><h3 style="font-size:26px;margin-bottom:6px">Neue Runde</h3>
+    <p class="hint">Jede Runde wählt andere Lücken, Fragetypen und falsche Antworten. Richtig beantwortete Fragen kommen seltener, Fehler öfter.</p>
+    <label class="lbl">Fragen pro Runde</label><div class="row">${[5,10,20,0].map(n=>`<button class="${cfg.n===n?'pri':'ghost'}" data-n="${n}">${n||'Alle'}</button>`).join('')}</div>
+    <label class="lbl">Auswahl</label><div class="row">${[['weak','Schwächen zuerst'],['rand','Zufall'],['miss','Nur Fehler']].map(([k,t])=>`<button class="${cfg.mode===k?'pri':'ghost'}" data-mode="${k}">${t}</button>`).join('')}</div>
+    <div class="row" style="margin-top:22px"><button class="pri" data-act="start" style="min-width:180px">Los geht's</button></div></div>`;
+  if(quiz.i>=quiz.items.length){
+    const wrong=quiz.items.filter(it=>it.chosen!==null&&!it.opts[it.chosen].ok);
+    return`<div class="quiz"><div class="big">${quiz.score}/${quiz.items.length}</div><p>${quiz.score===quiz.items.length?'Alles richtig. Stark!':`${wrong.length} Fehler – die kommen in den nächsten Runden öfter.`}</p>
+      ${wrong.length?`<ul class="miss">${wrong.map(it=>`<li><b>${it.ctx||esc(it.q)}</b><span class="c">${esc(it.opts.find(o=>o.ok).t)}</span></li>`).join('')}</ul>`:''}
+      <div class="row">${wrong.length?'<button class="pri" data-act="retry">Fehler wiederholen</button>':''}<button class="${wrong.length?'ghost':'pri'}" data-act="start">Neue Runde</button><button class="ghost" data-act="stop">Fertig</button></div></div>`;
+  }
+  const it=quiz.items[quiz.i],done=it.chosen!==null;
+  const ok=done&&it.opts[it.chosen].ok;
+  return`<div class="quiz"><div class="qmeta"><span>Frage ${quiz.i+1} von ${quiz.items.length}</span><span>${quiz.score} richtig</span></div>
+    <div class="bar"><i style="width:${quiz.i/quiz.items.length*100}%"></i></div>
+    <div class="qtext"><span>${esc(it.q)}</span></div>
+    ${it.ctx?`<div class="q-ctx">${it.ctx}</div>`:''}
+    <div class="opts">${it.opts.map((o,k)=>{let cl='';if(done){if(o.ok)cl='ok';else if(k===it.chosen)cl='no';else cl='dim'}
+      return`<button class="opt ${cl}" data-ans="${k}" ${done?'aria-disabled="true"':''}><kbd>${k+1}</kbd><span>${esc(o.t)}</span></button>`}).join('')}</div>
+    ${done?`<div class="fb ${ok?'':'bad'}"><h3>${ok?'Richtig':'Leider falsch'}</h3>${ok?'':`<div>Richtig ist: <b>${esc(it.opts.find(o=>o.ok).t)}</b></div>`}${it.fb?`<div style="margin-top:6px">${it.fb}</div>`:''}</div>
+    <div class="row" style="margin-top:16px"><button class="pri" data-act="next" id="nextBtn">${quiz.i+1<quiz.items.length?'Weiter':'Ergebnis'} <span class="hint" style="color:inherit">(Enter)</span></button><button class="ghost" data-act="stop">Runde beenden</button></div>`:'<p class="hint" style="margin-top:14px">Tipp: Tasten 1–4 zum Antworten.</p>'}</div>`;
+}
+function cardLabel(c){
+  if(c.type==='cloze'){let s=esc(c.sent);for(const t of c.terms){s=s.replace(esc(t),'<mark class="ml">'+esc(t)+'</mark>')}return{q:s,a:'',t:'Lückentext'}}
+  if(c.type==='def')return{q:esc(c.term),a:esc(c.def),t:'Begriff'};
+  return{q:esc(c.q[0]),a:esc(c.correct[0]),t:c.origin==='manual'?'selbst markiert':'Frage'};
+}
+function cardsView(cs){
+  return`<div class="row" style="margin-bottom:14px"><input id="flt" placeholder="Fragen durchsuchen" style="flex:1;min-width:200px">
+    <button class="ghost" data-act="add">Frage hinzufügen</button><button class="ghost" data-act="gen">Mehr Fragen erzeugen</button></div>
+    ${cs.length?`<div class="clist">${cs.sort((a,b)=>a.created-b.created).map(c=>{const L=cardLabel(c);return`<div class="ci" data-search="${esc(norm((c.sent||'')+' '+(c.term||'')+' '+(c.def||'')+' '+(c.q||[]).join(' ')+' '+(c.correct||[]).join(' ')))}">
+      <div><div class="qq">${L.q}</div>${L.a?`<div class="aa">${L.a}</div>`:''}
+      <div class="mm"><span class="pips" title="Lernstand">${[1,2,3,4,5].map(n=>`<i class="${n<=(c.box||1)?'f':''}"></i>`).join('')}</span><span class="ttag">${L.t}</span></div></div>
+      <button class="ghost" data-edit="${esc(c.id)}">Bearbeiten</button></div>`}).join('')}</div>`:'<p class="hint">Noch keine Fragen.</p>'}`;
+}
+function filterCards(){const v=norm($('#flt').value);render.flt=$('#flt').value;document.querySelectorAll('.ci').forEach(el=>el.hidden=v&&!el.dataset.search.includes(v))}
+function markView(s){
+  const paras=s.text.split(/\n\s*\n/).filter(x=>x.trim());
+  return`<div class="markgrid"><div>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="hint">Text auswählen, dann <mark class="ml">Lücke</mark>, <mark class="mq">Frage</mark>, <mark class="mr">Richtig</mark> oder <mark class="mf">Falsch</mark> wählen.</span><button class="ghost" data-act="edittext">${editText?'Text speichern':'Text bearbeiten'}</button></div>
+    ${editText?`<textarea id="txt" rows="22">${esc(s.text)}</textarea>`:`<div class="doc" id="doc">${paras.length?paras.map((p,i)=>`<p data-pi="${i}">${esc(p.trim())}</p>`).join(''):'<p class="hint">Kein Text vorhanden. Klicke auf „Text bearbeiten“, um Text einzufügen.</p>'}</div>`}
+    <p class="hint"><b>Lücke:</b> markiere ein Wort, und der ganze Satz wird zur Lückentext-Frage. <b>Frage/Richtig/Falsch:</b> baue rechts eine eigene Frage.</p>
+  </div>
+  <div class="builder"><h3>Eigene Frage</h3>
+    <label class="lbl" for="dq">Frage</label><textarea id="dq" rows="3" placeholder="Markieren oder tippen">${esc(draft.q)}</textarea>
+    <label class="lbl">Richtige Antwort(en)</label><div id="dr">${draft.correct.map((t,i)=>chip('correct',t,i)).join('')}</div>
+    <button class="ghost" data-act="addr" style="min-height:36px;padding:4px 10px">+ Richtige Antwort</button>
+    <label class="lbl">Falsche Antworten</label><div id="df">${draft.wrong.map((t,i)=>chip('wrong',t,i)).join('')}</div>
+    <button class="ghost" data-act="addf" style="min-height:36px;padding:4px 10px">+ Falsche Antwort</button>
+    <p class="hint" style="margin:10px 0 0">Mindestens eine richtige Antwort. Fehlen falsche, nimmt das Programm die Antworten deiner anderen Fragen.</p>
+    <div class="foot"><button class="ghost" data-act="clr">Verwerfen</button><button class="pri" data-act="savedraft">Frage speichern</button></div>
+  </div></div>`;
+}
+const chip=(k,t,i)=>`<div class="chip"><input data-dk="${k}" data-di="${i}" value="${esc(t)}" aria-label="Antwort"><button data-rm="${k}" data-di="${i}" aria-label="Entfernen">×</button></div>`;
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t||t.closest('dialog'))return;
+  if(t.dataset.set)return select(t.dataset.set);
+  if(t.dataset.tab){tab=t.dataset.tab;delArm=false;return render()}
+  if(t.dataset.n!==undefined){cfg.n=+t.dataset.n;return render()}
+  if(t.dataset.mode){cfg.mode=t.dataset.mode;return render()}
+  if(t.dataset.ans!==undefined)return answer(+t.dataset.ans);
+  if(t.dataset.edit)return openEditor(S.cards[t.dataset.edit]);
+  if(t.dataset.rm){syncDraft();draft[t.dataset.rm].splice(+t.dataset.di,1);return render()}
+  if(t.id==='delSet'){if(!delArm){delArm=true;return render()}const s=S.sets[cur];setCards(cur).forEach(c=>delete S.cards[c.id]);del(s);cur=null;delArm=false;quiz=null;render();toast('Lernset gelöscht.');return}
+  if(t.id==='ren'){const h=$('.sethead h2');const s=S.sets[cur];h.innerHTML=`<input id="renIn" value="${esc(s.title)}" style="font:inherit">`;const i=$('#renIn');i.focus();i.select();
+    const done=()=>{const v=i.value.trim();if(v&&v!==s.title)put({...s,title:v});render()};i.addEventListener('blur',done);i.addEventListener('keydown',k=>{if(k.key==='Enter')i.blur();if(k.key==='Escape'){i.value=s.title;i.blur()}});return}
+  const a=t.dataset.act;if(!a)return;
+  ({import:openImport,demo:loadDemo,start:()=>startQuiz(),next,
+   stop:()=>{quiz=null;render()},
+   retry:()=>{const ids=quiz.items.filter(it=>!it.opts[it.chosen].ok).map(it=>it.id);startQuiz(ids)},
+   gen:()=>runGen(cur,20),add:()=>openEditor(null),
+   edittext:()=>{if(editText){const s=S.sets[cur];put({...s,text:$('#txt').value})}editText=!editText;render()},
+   addr:()=>{syncDraft();draft.correct.push('');render();focusLast('correct')},
+   addf:()=>{syncDraft();draft.wrong.push('');render();focusLast('wrong')},
+   clr:()=>{draft=newDraft();render()},
+   savedraft:saveDraft})[a]?.();
+});
+$('#main').addEventListener('input',e=>{if(e.target.id==='flt')filterCards()});
+$('#newBtn').onclick=openImport;
+function focusLast(k){const els=document.querySelectorAll(`[data-dk="${k}"]`);els.length&&els[els.length-1].focus()}
+document.addEventListener('keydown',e=>{
+  if(!quiz||tab!=='practice'||e.target.matches('input,textarea,select')||document.querySelector('dialog[open]'))return;
+  const it=quiz.items[quiz.i];if(!it)return;
+  if(/^[1-9]$/.test(e.key)&&it.chosen===null&&+e.key<=it.opts.length){answer(+e.key-1);e.preventDefault()}
+  else if(e.key==='Enter'&&it.chosen!==null){next();e.preventDefault()}
+});
+
+/* ---------- markieren ---------- */
+function syncDraft(){const q=$('#dq');if(!q)return;draft.q=q.value;document.querySelectorAll('[data-dk]').forEach(i=>draft[i.dataset.dk][+i.dataset.di]=i.value)}
+const selbar=$('#selbar');let selRange=null;
+function onSel(){
+  const doc=$('#doc');const sel=window.getSelection();
+  if(!doc||!sel||sel.isCollapsed||!sel.rangeCount){selbar.hidden=true;return}
+  const r=sel.getRangeAt(0);
+  if(!doc.contains(r.commonAncestorContainer)||!sel.toString().trim()){selbar.hidden=true;return}
+  selRange=r.cloneRange();const b=r.getBoundingClientRect();
+  selbar.hidden=false;
+  const w=selbar.offsetWidth||320;
+  selbar.style.left=Math.max(8,Math.min(innerWidth-w-8,b.left+b.width/2-w/2))+'px';
+  selbar.style.top=(b.top>60?b.top-54:b.bottom+8)+'px';
+}
+let selT;document.addEventListener('selectionchange',()=>{clearTimeout(selT);selT=setTimeout(onSel,180)});
+document.addEventListener('scroll',()=>{selbar.hidden=true},true);
+selbar.addEventListener('mousedown',e=>e.preventDefault());
+selbar.addEventListener('click',e=>{
+  const k=e.target.dataset.k;if(!k||!selRange)return;
+  const text=selRange.toString().replace(/\s+/g,' ').trim();if(!text)return;
+  if(k==='l'){
+    const pEl=(selRange.startContainer.nodeType===1?selRange.startContainer:selRange.startContainer.parentElement).closest('p[data-pi]');
+    const para=pEl?pEl.textContent:'';
+    const sent=splitSentences(para).find(s=>s.includes(text))||splitSentences(para).find(s=>s.includes(text.split(' ')[0]));
+    if(!sent){toast('Bitte nur Wörter innerhalb eines Satzes markieren.');return}
+    const ex=setCards(cur).find(c=>c.type==='cloze'&&norm(c.sent)===norm(sent));
+    if(ex)put({...ex,terms:uniq([...ex.terms,text])});
+    else{put({kind:'card',id:uid('c_'),setId:cur,type:'cloze',sent,terms:[text],origin:'manual',box:1,seen:0,right:0,miss:0,created:Date.now()});
+      const s=S.sets[cur];if(!s.pool||s.pool.length<20){const {pool}=analyse(s.text);put({...s,pool:uniq([...(s.pool||[]).map(x=>x.t),...pool.map(x=>x.t)]).map(t=>({t}))})}}
+    toast(`Lücke „${text}“ gespeichert.`);
+  }else{
+    syncDraft();
+    if(k==='q')draft.q=text;else if(k==='r')draft.correct.push(text);else draft.wrong.push(text);
+  }
+  draft.marks.push({k,text});
+  window.getSelection().removeAllRanges();selbar.hidden=true;render();
+});
+function paintMarks(){
+  const doc=$('#doc');if(!doc)return;
+  for(const m of draft.marks){
+    const walker=document.createTreeWalker(doc,NodeFilter.SHOW_TEXT);let n;
+    while(n=walker.nextNode()){
+      if(n.parentElement.tagName==='MARK')continue;
+      const real=n.data.indexOf(m.text);if(real<0)continue;
+      const r=document.createRange();r.setStart(n,real);r.setEnd(n,real+m.text.length);
+      const mk=document.createElement('mark');mk.className='m'+m.k;try{r.surroundContents(mk)}catch(e){}break;
+    }
+  }
+}
+function saveDraft(){
+  syncDraft();
+  const q=draft.q.trim(),c=uniq(draft.correct),w=uniq(draft.wrong).filter(x=>!c.some(y=>norm(y)===norm(x)));
+  if(!q){toast('Bitte eine Frage eingeben oder markieren.');return}
+  if(!c.length){toast('Mindestens eine richtige Antwort fehlt.');return}
+  put({kind:'card',id:uid('c_'),setId:cur,type:'mc',q:[q],correct:c,wrong:w,explain:'',origin:'manual',box:1,seen:0,right:0,miss:0,created:Date.now()});
+  draft=newDraft();render();toast(w.length<2?'Gespeichert. Tipp: mehr falsche Antworten sorgen für bessere Abwechslung.':'Frage gespeichert.');
+}
+
+/* ---------- editor ---------- */
+function openEditor(c){
+  editing=c;const type=c?(c.type||'mc'):'mc';
+  $('#edH').textContent=c?'Frage bearbeiten':'Neue Frage';
+  $('#edMc').hidden=type!=='mc';$('#edCl').hidden=type!=='cloze';$('#edDf').hidden=type!=='def';
+  if(type==='mc'){$('#edQ').value=c?c.q.join('\n'):'';$('#edC').value=c?c.correct.join('\n'):'';$('#edW').value=c?c.wrong.join('\n'):'';$('#edX').value=c?c.explain||'':''}
+  if(type==='cloze'){$('#edS').value=c.sent;$('#edT').value=c.terms.join('\n')}
+  if(type==='def'){$('#edDt').value=c.term;$('#edDd').value=c.def}
+  $('#edDel').hidden=!c;$('#edDel').textContent='Löschen';$('#ed').showModal();
+}
+$('#edCancel').onclick=()=>$('#ed').close();
+$('#edDel').onclick=()=>{const b=$('#edDel');if(b.textContent==='Löschen'){b.textContent='Wirklich löschen?';return}del(editing);$('#ed').close();render()};
+$('#edOk').onclick=()=>{
+  const type=editing?(editing.type||'mc'):'mc';
+  const base0=editing||{kind:'card',id:uid('c_'),setId:cur,type:'mc',origin:'manual',box:1,seen:0,right:0,miss:0,created:Date.now()};
+  if(type==='mc'){
+    const q=lines($('#edQ').value),c=lines($('#edC').value),w=lines($('#edW').value).filter(x=>!c.some(y=>norm(y)===norm(x)));
+    if(!q.length||!c.length){toast('Frage und richtige Antwort nötig.');return}
+    put({...base0,q,correct:c,wrong:w,explain:$('#edX').value.trim()});
+  }else if(type==='cloze'){
+    const s=$('#edS').value.replace(/\s+/g,' ').trim(),t=lines($('#edT').value).filter(x=>hasTerm(s,x));
+    if(!s||!t.length){toast('Mindestens ein Lückenwort muss genau so im Satz stehen.');return}
+    put({...base0,sent:s,terms:t});
+  }else{
+    const t=$('#edDt').value.trim(),d=$('#edDd').value.trim();if(!t||!d){toast('Begriff und Erklärung nötig.');return}
+    put({...base0,term:t,def:d});
+  }
+  $('#ed').close();render();
+};
+
+/* ---------- import ---------- */
+function openImport(){
+  const sets=Object.values(S.sets);
+  $('#impTarget').innerHTML='<option value="">Neues Lernset</option>'+sets.map(s=>`<option value="${esc(s.id)}">Hinzufügen zu: ${esc(s.title)}</option>`).join('');
+  $('#impTitleWrap').hidden=false;$('#impText').value='';$('#impTitle').value='';$('#fileInfo').textContent='';$('#imp').showModal();
+}
+$('#impTarget').onchange=()=>$('#impTitleWrap').hidden=!!$('#impTarget').value;
+$('#impCancel').onclick=()=>$('#imp').close();
+$('#impOk').onclick=()=>{
+  const text=$('#impText').value.trim();if(!text){toast('Bitte Text einfügen oder eine Datei wählen.');return}
+  const tid=$('#impTarget').value;let id;
+  if(tid){const s=S.sets[tid];put({...s,text:(s.text?s.text+'\n\n':'')+text});id=tid}
+  else{id=uid('s_');put({kind:'set',id,title:$('#impTitle').value.trim()||('Lernset '+new Date().toLocaleDateString('de-DE')),text,pool:[],created:Date.now()})}
+  $('#imp').close();tab='practice';select(id);
+  if($('#impGen').checked)runGen(id,+$('#impCount').value,text);
+};
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('load '+src));document.head.appendChild(s)})}
+async function readFile(f){
+  const name=f.name.toLowerCase();
+  if(name.endsWith('.pdf')){
+    if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js')}
+    const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;
+    let out=[];for(let i=1;i<=pdf.numPages;i++){$('#fileInfo').textContent=`${f.name}: Seite ${i} von ${pdf.numPages} …`;const tc=await(await pdf.getPage(i)).getTextContent();
+      let line='',ls=[];let lastY=null;for(const it of tc.items){const y=it.transform[5];if(lastY!==null&&Math.abs(y-lastY)>2){ls.push(line);line=''}line+=it.str;lastY=y;if(it.hasEOL){ls.push(line);line='';lastY=null}}ls.push(line);
+      out.push(ls.join('\n').replace(/\n{3,}/g,'\n\n'))}
+    return out.join('\n\n');
+  }
+  if(name.endsWith('.docx')){
+    if(!window.mammoth)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');
+    return(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value;
+  }
+  return f.text();
+}
+async function takeFiles(files){
+  const info=$('#fileInfo');
+  for(const f of files){
+    try{info.textContent=`${f.name} wird gelesen …`;const t=(await readFile(f)).trim();
+      if(!t){info.textContent=`${f.name}: kein Text gefunden (vielleicht ein Scan?).`;continue}
+      const ta=$('#impText');ta.value=(ta.value.trim()?ta.value.trim()+'\n\n':'')+t;
+      if(!$('#impTitle').value)$('#impTitle').value=f.name.replace(/\.[^.]+$/,'');
+      info.textContent=`${f.name}: ${t.length.toLocaleString('de-DE')} Zeichen übernommen.`;
+    }catch(e){console.warn(e);info.textContent=`${f.name} konnte nicht gelesen werden${/load/.test(e.message)?' (keine Internetverbindung für den PDF/Word-Leser)':''}.`}
+  }
+}
+$('#impFile').onchange=e=>takeFiles([...e.target.files]);
+const drop=$('#drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');takeFiles([...e.dataTransfer.files])});
+
+/* ---------- backup ---------- */
+$('#bkBtn').onclick=()=>{$('#bkInfo').textContent=`${Object.keys(S.sets).length} Lernsets, ${Object.keys(S.cards).length} Fragen in diesem Browser.`;$('#bk').showModal()};
+$('#bkClose').onclick=()=>$('#bk').close();
+$('#bkOut').onclick=()=>{
+  const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const blob=new Blob([JSON.stringify({app:'lernkasten',v:1,...S})],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`lernkasten-backup-${day}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+$('#bkIn').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const v=JSON.parse(await f.text());if(!v||v.app!=='lernkasten')throw 0;
+    let n=0;for(const o of [...Object.values(v.sets||{}),...Object.values(v.cards||{})]){const ex=(o.kind==='set'?S.sets:S.cards)[o.id];if(!ex||(o.updated||0)>(ex.updated||0)){(o.kind==='set'?S.sets:S.cards)[o.id]=o;n++}}
+    saveLocal();$('#bkInfo').textContent=`Backup geladen: ${n} Einträge übernommen.`;if(!cur)cur=Object.keys(S.sets)[0]||null;render();
+  }catch(err){$('#bkInfo').textContent='Diese Datei ist kein Lernkasten-Backup.'}
+  e.target.value='';
+};
+
+/* ---------- demo ---------- */
+function loadDemo(){
+  const id=uid('s_');
+  const text=`Die Photosynthese ist der Prozess, bei dem Pflanzen, Algen und einige Bakterien Lichtenergie in chemische Energie umwandeln. Sie findet in den Chloroplasten statt, die den grünen Farbstoff Chlorophyll enthalten.
+
+Die Gesamtgleichung lautet: 6 CO2 + 6 H2O + Lichtenergie ergibt C6H12O6 + 6 O2. Aus Kohlenstoffdioxid und Wasser entstehen also Glucose und Sauerstoff.
+
+Die Photosynthese besteht aus zwei Teilen. In den lichtabhängigen Reaktionen an den Thylakoidmembranen wird Wasser gespalten; dabei entsteht Sauerstoff, außerdem werden ATP und NADPH gebildet. Im Calvin-Zyklus im Stroma wird mit ATP und NADPH Kohlenstoffdioxid zu Zucker aufgebaut.
+
+Das Enzym RuBisCO bindet im Calvin-Zyklus das CO2. Es gilt als das häufigste Protein der Erde. Der Calvin-Zyklus wurde um 1950 von Melvin Calvin aufgeklärt, wofür er 1961 den Nobelpreis für Chemie erhielt.
+
+Die Zellatmung ist gewissermaßen die Umkehrung der Photosynthese: In den Mitochondrien wird Glucose mit Sauerstoff zu Kohlenstoffdioxid und Wasser abgebaut, wobei Energie in Form von ATP frei wird. Stomata sind kleine Öffnungen in der Blattunterseite, durch die CO2 in das Blatt gelangt.`;
+  put({kind:'set',id,title:'Beispiel: Photosynthese',created:Date.now(),text,pool:[]});
+  runGen(id,999,text);select(id);
+}
+
+loadLocal();
+if(cur&&!S.sets[cur])cur=Object.keys(S.sets)[0]||null;
+render();
+}
+</script>
+</body>
+</html>
